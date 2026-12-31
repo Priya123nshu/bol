@@ -7,8 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f6f7fb">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<title>TinyFlow Mobile</title>
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>BOL</title>
 <style>
 :root {
   --bg: #f5f7fc;
@@ -72,11 +73,20 @@ header {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-family: Georgia, serif;
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   color: var(--text);
+}
+.brand img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
 }
 
 .badge {
@@ -537,7 +547,7 @@ header {
 <body>
 <div class="shell">
   <header>
-    <div class="brand">TinyFlow</div>
+    <div class="brand"><img src="icon-192.png" alt="BOL"><span>BOL</span></div>
     <div class="badge"><span id="dot" class="dot"></span><span id="state">Loading…</span></div>
   </header>
 
@@ -579,7 +589,7 @@ header {
         </button>
         <button class="side-btn" id="btn-share" disabled>Share</button>
       </div>
-      <div id="status">Initializing TinyASR on your phone…</div>
+      <div id="status">Initializing BOL on your phone…</div>
     </div>
   </section>
 
@@ -832,6 +842,6 @@ onmessage = async ev => {
 };
 </script>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

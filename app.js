@@ -69,7 +69,7 @@ const DICTIONARY = [
   { from: "anti gravity", to: "Antigravity" },
   { from: "whisper flow", to: "Wispr Flow" },
   { from: "westerflow", to: "Wispr Flow" },
-  { from: "tiny flow", to: "TinyFlow" },
+  { from: "tiny flow", to: "BOL" },
 ];
 
 const LID_AT = [[1.2, 0.8], [2.5, 0.7], [5.0, 0.6]];
