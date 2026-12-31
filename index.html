@@ -15,14 +15,19 @@
   --surface: #141821;
   --surface-2: #1c222e;
   --border: #262d3d;
+  --border-hi: #3a4459;
   --text: #f4f5f7;
+  --soft: #c5cbd8;
   --muted: #8891a4;
   --faint: #5d6577;
   --accent: #3b82f6;
   --coral: #ff4d3d;
   --coral-glow: rgba(255, 77, 61, 0.34);
   --green: #22c55e;
+  --green-bg: rgba(34, 197, 94, 0.14);
   --amber: #f59e0b;
+  --amber-bg: rgba(245, 158, 11, 0.14);
+  --blue-bg: rgba(59, 130, 246, 0.16);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -34,27 +39,31 @@ html, body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overscroll-behavior: none;
+  overflow: hidden;
 }
 
 .shell {
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  max-width: 520px;
+  max-width: 540px;
   margin: 0 auto;
+  overflow: hidden;
 }
 
 /* Header */
 header {
-  padding: calc(14px + env(safe-area-inset-top)) 16px 10px;
+  flex-shrink: 0;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  border-bottom: 1px solid rgba(38, 45, 61, 0.6);
 }
 
 .brand {
   font-family: Georgia, serif;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -86,12 +95,51 @@ header {
   50% { transform: scale(1.25); opacity: 0.6; }
 }
 
+/* Model progress bar */
+#dl {
+  flex-shrink: 0;
+  margin: 8px 16px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#dl.show { display: flex; }
+#dl progress { width: 110px; accent-color: var(--coral); }
+
+/* Tab Pages (strictly separated, zero overlap!) */
+.page {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.page.active { display: flex; }
+
+.scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 /* Language Pills */
 .lang-bar {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 5px;
-  margin: 0 16px 10px;
+  margin: 12px 16px 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -108,51 +156,32 @@ header {
   padding: 8px 4px;
   border-radius: 8px;
 }
+.lang-btn.active { background: var(--accent); color: #fff; }
 
-.lang-btn.active {
-  background: var(--accent);
-  color: #fff;
-}
-
-/* Progress bar */
-#dl {
-  margin: 0 16px 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--muted);
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-#dl.show { display: flex; }
-#dl progress { width: 110px; accent-color: var(--coral); }
-
-/* Main Scrollable Area */
-.content {
+/* Record Tab Live Card */
+.live-wrap {
   flex: 1;
-  overflow-y: auto;
-  padding: 0 16px 16px;
+  min-height: 0;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
 .live-card {
+  flex: 1;
+  min-height: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
-  padding: 16px;
-  min-height: 165px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow: hidden;
 }
 
 .live-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -161,84 +190,27 @@ header {
 }
 
 #out {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   font-size: 18px;
-  line-height: 1.55;
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  flex: 1;
 }
-
-#out .empty {
-  color: var(--faint);
-  font-size: 16px;
-}
-
+#out .empty { color: var(--faint); font-size: 15.5px; }
 .tail { color: var(--muted); }
 
-/* History */
-.sec-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 2px 4px 0;
-}
-
-.hist-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.hist-item {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 12px 14px;
-}
-
-.hist-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--muted);
-  margin-bottom: 6px;
-}
-
-.hist-text {
-  font-size: 15px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.hist-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.mini {
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 11px;
-  border-radius: 8px;
-}
-
-/* Bottom Thumb Dock */
+/* Thumb Mic Dock (ONLY inside Record Tab, never overlaps!) */
 .dock {
-  background: rgba(14, 17, 23, 0.96);
+  flex-shrink: 0;
+  background: #0e1117;
   border-top: 1px solid var(--border);
-  padding: 12px 20px calc(14px + env(safe-area-inset-bottom));
+  padding: 10px 20px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .wave {
@@ -246,8 +218,8 @@ header {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 20px;
-  opacity: 0.3;
+  height: 18px;
+  opacity: 0.25;
   transition: opacity 0.2s;
 }
 .wave.on { opacity: 1; }
@@ -268,7 +240,7 @@ header {
 }
 
 .side-btn {
-  height: 48px;
+  height: 46px;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -280,8 +252,8 @@ header {
 .side-btn:disabled { opacity: 0.35; }
 
 .mic-btn {
-  width: 76px;
-  height: 76px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   border: 3px solid rgba(255, 255, 255, 0.14);
   background: var(--text);
@@ -289,7 +261,7 @@ header {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   transition: transform 0.12s, background 0.2s, box-shadow 0.2s;
 }
 .mic-btn:active { transform: scale(0.95); }
@@ -298,9 +270,9 @@ header {
   background: var(--coral);
   color: #fff;
   border-color: rgba(255, 130, 120, 0.5);
-  box-shadow: 0 0 34px var(--coral-glow);
+  box-shadow: 0 0 30px var(--coral-glow);
 }
-.mic-btn svg { width: 30px; height: 30px; }
+.mic-btn svg { width: 28px; height: 28px; }
 
 #status {
   font-size: 12px;
@@ -308,13 +280,190 @@ header {
   text-align: center;
 }
 
+/* Shared Cards, Pills, Inputs */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 14px;
+}
+
+.card-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 999px;
+}
+.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pill.green { background: var(--green-bg); border-color: rgba(34, 197, 94, 0.4); color: var(--green); }
+
+.inp {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 12px;
+  outline: none;
+}
+.inp:focus { border-color: var(--accent); }
+
+.row { display: flex; gap: 8px; align-items: center; }
+
+.btn-primary {
+  width: 100%;
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 11px 14px;
+  border-radius: 12px;
+}
+.btn-primary:disabled { opacity: 0.5; }
+
+.mini {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+/* KPI Grid */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.kpi-t { font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em; }
+.kpi-v { font-size: 22px; font-weight: 700; margin-top: 3px; }
+.kpi-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(38, 45, 61, 0.55);
+  font-size: 13.5px;
+}
+.metric-row:last-child { border-bottom: 0; }
+
+.bar-track {
+  height: 10px;
+  background: var(--surface-2);
+  border-radius: 99px;
+  overflow: hidden;
+  display: flex;
+}
+
+/* History Item */
+.hist-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.hist-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.tag.en { background: var(--blue-bg); color: #93c5fd; }
+.tag.hi { background: var(--amber-bg); color: #fcd34d; }
+.tag.wpm { background: var(--green-bg); color: #86efac; }
+.hist-text { font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+.hist-actions { display: flex; gap: 8px; margin-top: 8px; }
+
+/* Summary Output */
+.sum-out {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  min-height: 140px;
+  color: var(--text);
+}
+
+/* Bottom Navigation Bar */
+.tabbar {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #0e1117;
+  border-top: 1px solid var(--border);
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+}
+
+.tab-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border-radius: 10px;
+}
+.tab-btn .ti { font-size: 17px; line-height: 1; }
+.tab-btn.active { color: var(--accent); background: rgba(59, 130, 246, 0.1); }
+
+/* Toast */
 .toast {
   position: fixed;
-  top: calc(16px + env(safe-area-inset-top));
+  top: calc(14px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%) translateY(-16px);
   background: #1c222e;
-  border: 1px solid #3a4459;
+  border: 1px solid var(--border-hi);
   color: var(--text);
   padding: 8px 16px;
   border-radius: 999px;
@@ -335,47 +484,112 @@ header {
     <div class="badge"><span id="dot" class="dot"></span><span id="state">Loading…</span></div>
   </header>
 
-  <nav class="lang-bar">
-    <button class="lang-btn active" data-mode="auto">Auto</button>
-    <button class="lang-btn" data-mode="en">English</button>
-    <button class="lang-btn" data-mode="hi">Hindi</button>
-    <button class="lang-btn" data-mode="hi-Deva">हिन्दी</button>
-  </nav>
-
   <div id="dl"><span id="dl-txt">Loading model…</span><progress id="dl-bar" value="0" max="1"></progress></div>
 
-  <main class="content">
-    <section class="live-card">
-      <div class="live-head">
-        <span id="live-meta">On-device · English &amp; Hindi</span>
-        <span id="timer">00:00</span>
+  <!-- TAB 1: RECORD (Dedicated, clean, zero overlap) -->
+  <section class="page active" id="page-record">
+    <nav class="lang-bar">
+      <button class="lang-btn active" data-mode="auto">Auto</button>
+      <button class="lang-btn" data-mode="en">English</button>
+      <button class="lang-btn" data-mode="hi">Hindi</button>
+      <button class="lang-btn" data-mode="hi-Deva">हिन्दी</button>
+    </nav>
+
+    <div class="live-wrap">
+      <div class="live-card">
+        <div class="live-head">
+          <span id="live-meta">On-device · English &amp; Hindi</span>
+          <span id="timer">00:00</span>
+        </div>
+        <div id="out"><span class="empty">Tap the mic below and speak. Past recordings are neatly stored in the History tab.</span></div>
       </div>
-      <div id="out"><span class="empty">Tap the mic below and speak. Runs 100% locally on your phone.</span></div>
-    </section>
-
-    <div class="sec-title">Recent on Phone</div>
-    <section class="hist-list" id="hist"></section>
-  </main>
-
-  <footer class="dock">
-    <div class="wave" id="wave"></div>
-    <div class="dock-row">
-      <button class="side-btn" id="btn-copy" disabled>Copy</button>
-      <button class="mic-btn" id="mic" disabled aria-label="Record">
-        <svg id="ic-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="9" y="2" width="6" height="11" rx="3"/>
-          <path d="M5 10a7 7 0 0 0 14 0"/>
-          <line x1="12" y1="17" x2="12" y2="21"/>
-          <line x1="8" y1="21" x2="16" y2="21"/>
-        </svg>
-        <svg id="ic-stop" style="display:none" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="6" y="6" width="12" height="12" rx="3"/>
-        </svg>
-      </button>
-      <button class="side-btn" id="btn-share" disabled>Share</button>
     </div>
-    <div id="status">Initializing TinyASR on your phone…</div>
-  </footer>
+
+    <div class="dock">
+      <div class="wave" id="wave"></div>
+      <div class="dock-row">
+        <button class="side-btn" id="btn-copy" disabled>Copy</button>
+        <button class="mic-btn" id="mic" disabled aria-label="Record">
+          <svg id="ic-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="11" rx="3"/>
+            <path d="M5 10a7 7 0 0 0 14 0"/>
+            <line x1="12" y1="17" x2="12" y2="21"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+          </svg>
+          <svg id="ic-stop" style="display:none" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="6" width="12" height="12" rx="3"/>
+          </svg>
+        </button>
+        <button class="side-btn" id="btn-share" disabled>Share</button>
+      </div>
+      <div id="status">Initializing TinyASR on your phone…</div>
+    </div>
+  </section>
+
+  <!-- TAB 2: HISTORY (Separate tab for all past recordings) -->
+  <section class="page" id="page-history">
+    <div class="scroll-body">
+      <div class="pill-row" id="hist-dates"></div>
+      <div class="row">
+        <input class="inp" id="hist-search" placeholder="Search recordings…" style="flex:1">
+        <button class="mini" id="btn-copy-day">Copy Day</button>
+      </div>
+      <div id="hist-stats" style="font-size:12px;color:var(--muted)"></div>
+      <div id="hist-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: INSIGHTS (WPM, Clarity, Language Split, Time of Day) -->
+  <section class="page" id="page-insights">
+    <div class="scroll-body" id="insights-body"></div>
+  </section>
+
+  <!-- TAB 4: AI SUMMARY (Bring Your Own Key) -->
+  <section class="page" id="page-summary">
+    <div class="scroll-body">
+      <div class="card">
+        <div class="card-label">LLM Provider (BYOK)</div>
+        <div class="pill-row" id="sum-providers" style="margin-bottom:10px"></div>
+        <div class="row" style="margin-bottom:8px">
+          <input class="inp" id="sum-key" type="password" placeholder="Paste your API key…" style="flex:1">
+          <button class="mini" id="sum-show-key">Show</button>
+        </div>
+        <div class="row">
+          <select class="inp" id="sum-model-sel" style="flex:1"></select>
+          <button class="mini" id="sum-fetch">↻ Live</button>
+        </div>
+        <input class="inp" id="sum-model-custom" placeholder="Or type any exact model ID…" style="margin-top:8px">
+      </div>
+
+      <div class="card">
+        <div class="card-label">Day &amp; Summary Style</div>
+        <div class="pill-row" id="sum-dates" style="margin-bottom:8px"></div>
+        <div class="pill-row" id="sum-styles"></div>
+      </div>
+
+      <button class="btn-primary" id="btn-summarize">✦ Generate Daily Summary</button>
+      <div id="sum-status" style="font-size:12px;color:var(--muted);text-align:center"></div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div class="card-label" style="margin:0">Summary Output</div>
+          <div class="row">
+            <button class="mini" id="sum-copy">Copy</button>
+            <button class="mini" id="sum-share">Share</button>
+          </div>
+        </div>
+        <div class="sum-out" id="sum-out">Enter your API key above and tap "✦ Generate Daily Summary" to analyze everything you spoke today.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Tab Bar -->
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="record"><span class="ti">🎙️</span><span>Record</span></button>
+    <button class="tab-btn" data-tab="history"><span class="ti">◷</span><span>History</span></button>
+    <button class="tab-btn" data-tab="insights"><span class="ti">◔</span><span>Insights</span></button>
+    <button class="tab-btn" data-tab="summary"><span class="ti">✦</span><span>AI Summary</span></button>
+  </nav>
 </div>
 
 <div class="toast" id="toast"></div>

@@ -1,4 +1,4 @@
-// TinyFlow Mobile PWA — On-Device TinyASR (EN/HI) + Laptop History/Dictionary Sync
+// TinyFlow Mobile v2 — 4-Tab Non-Overlapping PWA (Record · History · Insights · AI Summary BYOK)
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
@@ -10,6 +10,68 @@ const MODEL_MAP = {
   "hi-Deva": { file: "hi-mr-ur.tzf", lang: "hi-Deva", label: "हिन्दी" },
 };
 
+const LLM_PROVIDERS = {
+  gemini: {
+    label: "Gemini",
+    defaultModel: "gemini-3.8-flash",
+    models: ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-2.5-flash"],
+  },
+  openai: {
+    label: "OpenAI",
+    defaultModel: "gpt-6.2-sol",
+    url: "https://api.openai.com/v1/chat/completions",
+    modelsUrl: "https://api.openai.com/v1/models",
+    models: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5", "gpt-5-mini", "gpt-5-nano"],
+  },
+  anthropic: {
+    label: "Claude",
+    defaultModel: "claude-sonnet-4-6",
+    url: "https://api.anthropic.com/v1/messages",
+    modelsUrl: "https://api.anthropic.com/v1/models",
+    models: ["claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6", "claude-sonnet-4", "claude-haiku-4-5", "claude-opus-4"],
+  },
+  groq: {
+    label: "Groq",
+    defaultModel: "llama-3.3-70b-versatile",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    modelsUrl: "https://api.groq.com/openai/v1/models",
+    models: ["llama-3.3-70b-versatile", "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.1-8b-instant", "qwen-qwq-32b", "deepseek-r1-distill-llama-70b"],
+  },
+  openrouter: {
+    label: "OpenRouter",
+    defaultModel: "google/gemini-3.8-flash",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    modelsUrl: "https://openrouter.ai/api/v1/models",
+    models: ["openai/gpt-6.3-astra", "openai/gpt-6.2-sol", "google/gemini-4-neon", "google/gemini-3.8-flash", "anthropic/claude-opus-4-6", "anthropic/claude-sonnet-4-6", "deepseek/deepseek-r1"],
+  },
+};
+
+const SUMMARY_STYLES = {
+  daily: {
+    label: "Daily Digest",
+    prompt: "You are an executive assistant analyzing a user's chronological voice dictations (English and/or Hindi/Hinglish) from morning to night. Produce a crisp Daily Digest in English with:\n1. Overview (2-3 sentences)\n2. Key Accomplishments & Work Done\n3. Meetings & Conversations\n4. Action Items & Follow-ups ([ ] checklist)\n5. Key Ideas & Insights\nStay strictly grounded in the dictations.",
+  },
+  meeting: {
+    label: "Meeting Notes",
+    prompt: "Extract structured Meeting Notes from these voice dictations: Context & Topics, Key Decisions, Action Items (with owners/timelines if mentioned), and Open Questions. Stay strictly grounded in the dictations.",
+  },
+  tasks: {
+    label: "To-Do & Tasks",
+    prompt: "Extract every task, reminder, commitment, and follow-up from these voice dictations as clean [ ] checklist items grouped by priority.",
+  },
+  insights: {
+    label: "Key Insights",
+    prompt: "Distill the most valuable insights, ideas, learnings, and patterns from these voice dictations into concise bullet points.",
+  },
+};
+
+const DICTIONARY = [
+  { from: "anti gravity", to: "Antigravity" },
+  { from: "whisper flow", to: "Wispr Flow" },
+  { from: "westerflow", to: "Wispr Flow" },
+  { from: "tiny flow", to: "TinyFlow" },
+];
+
 const LID_AT = [[1.2, 0.8], [2.5, 0.7], [5.0, 0.6]];
 const threads = self.crossOriginIsolated && typeof SharedArrayBuffer === "function"
   ? Math.min(4, navigator.hardwareConcurrency || 1)
@@ -17,29 +79,51 @@ const threads = self.crossOriginIsolated && typeof SharedArrayBuffer === "functi
 
 let mode = localStorage.getItem("tinyflow.m.mode") || "auto";
 let lastAuto = localStorage.getItem("tinyflow.m.last") || "en";
-let laptopCfg = {
-  clean: true,
-  dictionary: [
-    { from: "anti gravity", to: "Antigravity" },
-    { from: "whisper flow", to: "Wispr Flow" },
-    { from: "tiny flow", to: "TinyFlow" },
-  ],
-  snippets: [],
-};
-
 let worker = null, lid = null, lidLangs = null, lidSeq = 0;
 const lidWait = {}, loaded = {}, loading = {};
 let ready = false, recording = null, recAudio = [], startedAt = 0, timerId = null;
 let committed = [], openW = [], tail = [], pendingDone = false, activeLang = "en";
 
-// Waveform bars
-const bars = [];
-for (let i = 0; i < 20; i++) {
-  const s = document.createElement("span");
-  $("wave").appendChild(s);
-  bars.push(s);
+// Date helpers
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function dateLabel(ds) {
+  if (ds === "ALL") return "All Days";
+  const t = todayStr();
+  if (ds === t) return "Today";
+  const y = new Date(Date.now() - 86400000);
+  const ys = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
+  if (ds === ys) return "Yesterday";
+  return ds;
+}
+function timeSaved(words) {
+  const mins = words * (1 / 40 - 1 / 150);
+  return mins < 1 ? `${Math.round(mins * 60)}s` : `${mins.toFixed(1)}m`;
 }
 
+// Storage
+function getHist() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("tinyflow.m.hist") || "[]");
+    const t = todayStr();
+    return raw.map(it => ({
+      date: it.date || t,
+      hour: it.hour ?? 12,
+      words: it.words ?? (it.text ? it.text.trim().split(/\s+/).filter(Boolean).length : 0),
+      audio_sec: it.audio_sec ?? 0,
+      wpm: it.wpm ?? 0,
+      fillers: it.fillers ?? 0,
+      ...it,
+    }));
+  } catch { return []; }
+}
+function saveHist(list) {
+  localStorage.setItem("tinyflow.m.hist", JSON.stringify(list.slice(0, 300)));
+}
+
+// Toast
 let toastT = null;
 function toast(msg) {
   const el = $("toast");
@@ -49,6 +133,28 @@ function toast(msg) {
   toastT = setTimeout(() => el.classList.remove("show"), 2000);
 }
 const setStatus = s => $("status").textContent = s;
+
+// Bottom Tab Navigation
+let currentTab = "record";
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const tab = btn.dataset.tab;
+    currentTab = tab;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === `page-${tab}`));
+    if (tab === "history") renderHistoryTab();
+    if (tab === "insights") renderInsightsTab();
+    if (tab === "summary") renderSummaryTab();
+  });
+});
+
+// Waveform bars
+const bars = [];
+for (let i = 0; i < 20; i++) {
+  const s = document.createElement("span");
+  $("wave").appendChild(s);
+  bars.push(s);
+}
 
 // Language buttons
 document.querySelectorAll(".lang-btn").forEach(b => {
@@ -62,6 +168,7 @@ document.querySelectorAll(".lang-btn").forEach(b => {
   });
 });
 
+// WASM & Model helpers
 const getBytes = f => fetch(f).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); });
 const pickWasm = n => getBytes(WASM_BASE + n + "-relaxed.wasm").catch(() => null).then(b => b && WebAssembly.validate(b) ? b : getBytes(WASM_BASE + n + ".wasm"));
 async function fetchModel(n) {
@@ -98,22 +205,12 @@ function wordsToText(ws) {
   return o.trim();
 }
 
-function applyEnhancements(raw) {
+function cleanAndFix(raw) {
   let t = raw.trim();
-  let fillers = (t.match(/\b(um+|uh+|erm+|hmm+)\b/gi) || []).length;
-  if (laptopCfg.clean !== false) {
-    t = t.replace(/\b(um+|uh+|erm+|hmm+)\b[,.]?\s*/gi, "").replace(/\s+([.,!?;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
-  }
-  for (const sn of (laptopCfg.snippets || [])) {
-    const tr = (sn.trigger || "").trim(), ex = sn.expansion || "";
-    if (!tr || !ex) continue;
-    if (t.toLowerCase().replace(/[.,!? ]+$/g, "") === tr.toLowerCase()) return { text: ex, fillers };
-    t = t.replace(new RegExp("\\b" + tr.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), ex);
-  }
-  for (const d of (laptopCfg.dictionary || [])) {
-    const a = (d.from || "").trim(), b = (d.to || "").trim();
-    if (!a || !b) continue;
-    t = t.replace(new RegExp("\\b" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), b);
+  const fillers = (t.match(/\b(um+|uh+|erm+|hmm+)\b/gi) || []).length;
+  t = t.replace(/\b(um+|uh+|erm+|hmm+)\b[,.]?\s*/gi, "").replace(/\s+([.,!?;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  for (const d of DICTIONARY) {
+    t = t.replace(new RegExp("\\b" + d.from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), d.to);
   }
   return { text: t.trim(), fillers };
 }
@@ -122,10 +219,11 @@ function renderOut() {
   const c = wordsToText(committed), o = wordsToText(openW), t = wordsToText(tail);
   const el = $("out");
   if (!c && !o && !t) {
-    el.innerHTML = `<span class="empty">Tap the mic below and speak. Runs 100% locally on your phone.</span>`;
+    el.innerHTML = `<span class="empty">Tap the mic below and speak. Past recordings are neatly stored in the History tab.</span>`;
   } else {
     const main = [c, o].filter(Boolean).join(" ");
     el.innerHTML = esc(main) + (t ? `<span class="tail">${main ? " " : ""}${esc(t)}</span>` : "");
+    el.scrollTop = el.scrollHeight;
   }
   const has = Boolean((c + o + t).trim());
   $("btn-copy").disabled = !has;
@@ -237,7 +335,7 @@ function updateWave(chunk) {
   const mid = (bars.length - 1) / 2;
   for (let i = 0; i < bars.length; i++) {
     const d = 1 - Math.abs(i - mid) / (mid + 1);
-    bars[i].style.height = `${Math.max(4, Math.min(20, 4 + lvl * 18 * d * (0.6 + Math.random() * 0.6))).toFixed(1)}px`;
+    bars[i].style.height = `${Math.max(4, Math.min(18, 4 + lvl * 16 * d * (0.6 + Math.random() * 0.6))).toFixed(1)}px`;
   }
 }
 
@@ -317,60 +415,342 @@ function stopRec() {
 
 $("mic").addEventListener("click", () => recording ? stopRec() : startRec());
 
-async function onFinished() {
+function onFinished() {
   const raw = wordsToText([...committed, ...openW, ...tail]);
-  const { text, fillers } = applyEnhancements(raw);
+  const { text, fillers } = cleanAndFix(raw);
   if (!text) { setStatus("No speech heard."); return; }
   $("out").textContent = text;
   $("btn-copy").disabled = false; $("btn-share").disabled = false;
 
-  // Auto-copy on phone
-  navigator.clipboard?.writeText(text).then(() => toast("Copied!")).catch(() => {});
-  // Save locally on phone
-  const hist = JSON.parse(localStorage.getItem("tinyflow.m.hist") || "[]");
-  hist.unshift({ id: Date.now(), text, lang: activeLang.toUpperCase(), time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
-  localStorage.setItem("tinyflow.m.hist", JSON.stringify(hist.slice(0, 50)));
-  renderHist();
-  setStatus("Copied to clipboard ✓ · Tap Share to send anywhere");
+  const audioSec = recAudio.reduce((a, c) => a + c.length, 0) / 16000;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const wpm = audioSec >= 0.4 ? Math.min(320, Math.round(words / (audioSec / 60))) : 0;
+  const now = new Date();
+
+  const list = getHist();
+  list.unshift({
+    id: Date.now(),
+    date: todayStr(),
+    time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    hour: now.getHours(),
+    lang: activeLang.toUpperCase(),
+    words,
+    audio_sec: Number(audioSec.toFixed(2)),
+    wpm,
+    fillers,
+    text,
+  });
+  saveHist(list);
+
+  navigator.clipboard?.writeText(text).then(() => toast(`Copied · ${wpm ? wpm + " wpm" : words + "w"}`)).catch(() => {});
+  setStatus(`Saved to History (${wpm ? wpm + " wpm · " : ""}${words} words) ✓`);
 }
 
 $("btn-copy").addEventListener("click", () => {
   const t = $("out").textContent.trim();
-  if (t) navigator.clipboard?.writeText(t).then(() => toast("Copied to clipboard"));
+  if (t) navigator.clipboard?.writeText(t).then(() => toast("Copied"));
 });
 $("btn-share").addEventListener("click", () => {
   const t = $("out").textContent.trim();
   if (!t) return;
   if (navigator.share) navigator.share({ text: t }).catch(() => {});
-  else navigator.clipboard?.writeText(t).then(() => toast("Copied (Share not supported)"));
+  else navigator.clipboard?.writeText(t).then(() => toast("Copied"));
 });
 
-function renderHist() {
-  const list = JSON.parse(localStorage.getItem("tinyflow.m.hist") || "[]");
-  if (!list.length) { $("hist").innerHTML = `<div style="color:var(--faint);font-size:13px;padding:4px">Your phone dictations will appear here and sync to your laptop.</div>`; return; }
-  $("hist").innerHTML = list.map(it => `
-    <div class="hist-item" data-id="${it.id}">
-      <div class="hist-meta"><span>${esc(it.lang)} · ${esc(it.time)}</span></div>
-      <div class="hist-text">${esc(it.text)}</div>
-      <div class="hist-actions">
-        <button class="mini" data-act="copy">Copy</button>
-        <button class="mini" data-act="share">Share</button>
+// ================= TAB 2: HISTORY =================
+let histDate = todayStr();
+function renderHistoryTab() {
+  const all = getHist();
+  const dates = [...new Set([todayStr(), ...all.map(x => x.date)])].sort().reverse().slice(0, 7);
+  dates.push("ALL");
+  $("hist-dates").innerHTML = dates.map(d =>
+    `<button class="pill ${d === histDate ? "active" : ""}" data-d="${d}">${esc(dateLabel(d))}</button>`
+  ).join("");
+
+  const q = $("hist-search").value.trim().toLowerCase();
+  let items = histDate === "ALL" ? all : all.filter(x => x.date === histDate);
+  if (q) items = items.filter(x => x.text.toLowerCase().includes(q));
+  const totW = items.reduce((a, x) => a + (x.words || 0), 0);
+  $("hist-stats").textContent = `${items.length} recording${items.length === 1 ? "" : "s"} · ${totW.toLocaleString()} words · ${timeSaved(totW)} saved`;
+
+  if (!items.length) {
+    $("hist-list").innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:28px 16px">No recordings for this day yet.</div>`;
+    return;
+  }
+  $("hist-list").innerHTML = items.map(it => {
+    const isHi = (it.lang || "").startsWith("HI");
+    return `
+      <div class="hist-item" data-id="${it.id}">
+        <div class="hist-meta">
+          <span>${histDate === "ALL" ? esc(it.date) + " · " : ""}${esc(it.time)}</span>
+          <span class="tag ${isHi ? "hi" : "en"}">${esc(it.lang || "EN")}</span>
+          ${it.wpm ? `<span class="tag wpm">${it.wpm} wpm</span>` : ""}
+        </div>
+        <div class="hist-text">${esc(it.text)}</div>
+        <div class="hist-actions">
+          <button class="mini" data-act="copy">Copy</button>
+          <button class="mini" data-act="share">Share</button>
+          <button class="mini" data-act="del" style="margin-left:auto;color:var(--muted)">Delete</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+$("hist-dates").addEventListener("click", e => {
+  const b = e.target.closest("button[data-d]");
+  if (b) { histDate = b.dataset.d; renderHistoryTab(); }
+});
+$("hist-search").addEventListener("input", renderHistoryTab);
+$("btn-copy-day").addEventListener("click", () => {
+  const all = getHist();
+  const items = (histDate === "ALL" ? all : all.filter(x => x.date === histDate)).slice().reverse();
+  if (!items.length) return;
+  const txt = items.map(it => `[${it.time}] ${it.text}`).join("\n\n");
+  navigator.clipboard?.writeText(txt).then(() => toast("Copied all day!"));
+});
+$("hist-list").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const id = +b.closest(".hist-item").dataset.id;
+  const all = getHist();
+  const it = all.find(x => x.id === id);
+  if (!it) return;
+  if (b.dataset.act === "copy") navigator.clipboard?.writeText(it.text).then(() => toast("Copied"));
+  else if (b.dataset.act === "share") navigator.share ? navigator.share({ text: it.text }).catch(() => {}) : navigator.clipboard?.writeText(it.text).then(() => toast("Copied"));
+  else if (b.dataset.act === "del") { saveHist(all.filter(x => x.id !== id)); renderHistoryTab(); }
+});
+
+// ================= TAB 3: INSIGHTS =================
+function computeStreak(datesSet) {
+  let s = 0, d = new Date();
+  const fmt = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  if (!datesSet.has(fmt(d))) d = new Date(d.getTime() - 86400000);
+  while (datesSet.has(fmt(d))) { s++; d = new Date(d.getTime() - 86400000); }
+  return s;
+}
+
+function renderInsightsTab() {
+  const all = getHist();
+  const totW = all.reduce((a, x) => a + (x.words || 0), 0);
+  const totSec = all.reduce((a, x) => a + (x.audio_sec || 0), 0);
+  const totFill = all.reduce((a, x) => a + (x.fillers || 0), 0);
+  const wpms = all.map(x => x.wpm || 0).filter(v => v > 0);
+  const avgWpm = wpms.length ? Math.round(wpms.reduce((a, b) => a + b, 0) / wpms.length) : 0;
+  const maxWpm = wpms.length ? Math.max(...wpms) : 0;
+  const streak = computeStreak(new Set(all.map(x => x.date)));
+  const clarity = totW ? ((100 * totW) / (totW + totFill)).toFixed(1) : "100.0";
+  const enW = all.filter(x => !(x.lang || "EN").startsWith("HI")).reduce((a, x) => a + (x.words || 0), 0);
+  const hiW = all.filter(x => (x.lang || "").startsWith("HI")).reduce((a, x) => a + (x.words || 0), 0);
+  const enPct = (enW + hiW) ? Math.round((100 * enW) / (enW + hiW)) : 0;
+  const hiPct = (enW + hiW) ? 100 - enPct : 0;
+
+  const buckets = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
+  for (const e of all) {
+    const h = e.hour ?? 12;
+    if (h >= 5 && h < 12) buckets.Morning += e.words || 0;
+    else if (h >= 12 && h < 17) buckets.Afternoon += e.words || 0;
+    else if (h >= 17 && h < 21) buckets.Evening += e.words || 0;
+    else buckets.Night += e.words || 0;
+  }
+  const maxB = Math.max(1, ...Object.values(buckets));
+
+  $("insights-body").innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-t">AVG SPEED</div><div class="kpi-v" style="color:var(--accent)">${avgWpm ? avgWpm + " wpm" : "—"}</div><div class="kpi-s">${avgWpm ? (avgWpm / 40).toFixed(1) + "× vs typing" : "Speak to measure"}</div></div>
+      <div class="kpi"><div class="kpi-t">TOTAL WORDS</div><div class="kpi-v">${totW.toLocaleString()}</div><div class="kpi-s">${all.length} recordings</div></div>
+      <div class="kpi"><div class="kpi-t">TIME SAVED</div><div class="kpi-v" style="color:var(--green)">${timeSaved(totW)}</div><div class="kpi-s">vs 40 wpm typing</div></div>
+      <div class="kpi"><div class="kpi-t">STREAK</div><div class="kpi-v" style="color:var(--amber)">${streak} day${streak === 1 ? "" : "s"}</div><div class="kpi-s">active days</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Pace &amp; Clarity Feedback</div>
+      <div class="metric-row"><span style="color:var(--muted)">Fastest Burst</span><strong>${maxWpm ? maxWpm + " wpm" : "—"}</strong></div>
+      <div class="metric-row"><span style="color:var(--muted)">Speaking Clarity</span><strong>${clarity}% (${totFill} fillers cleaned)</strong></div>
+      <div class="metric-row"><span style="color:var(--muted)">Total Audio Spoken</span><strong>${totSec >= 60 ? (totSec / 60).toFixed(1) + " min" : Math.round(totSec) + " sec"}</strong></div>
+      <div class="metric-row"><span style="color:var(--muted)">Avg Words / Clip</span><strong>${all.length ? (totW / all.length).toFixed(1) : 0} words</strong></div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Language Split (EN vs HI)</div>
+      <div class="bar-track" style="margin-bottom:8px">
+        <div style="width:${enPct}%;background:var(--accent)"></div>
+        <div style="width:${hiPct}%;background:var(--amber)"></div>
+      </div>
+      <div class="row" style="justify-content:space-between;font-size:12.5px">
+        <span style="color:#93c5fd">● English ${enPct}% (${enW}w)</span>
+        <span style="color:#fcd34d">● Hindi ${hiPct}% (${hiW}w)</span>
       </div>
     </div>
-  `).join("");
-}
-$("hist").addEventListener("click", e => {
-  const btn = e.target.closest("button[data-act]");
-  if (!btn) return;
-  const id = +btn.closest(".hist-item").dataset.id;
-  const item = JSON.parse(localStorage.getItem("tinyflow.m.hist") || "[]").find(x => x.id === id);
-  if (!item) return;
-  if (btn.dataset.act === "copy") navigator.clipboard?.writeText(item.text).then(() => toast("Copied"));
-  else if (navigator.share) navigator.share({ text: item.text }).catch(() => {});
-});
-renderHist();
 
-// Register sw.js for COOP/COEP headers on GitHub Pages (enables multi-threaded WASM)
+    <div class="card">
+      <div class="card-label">Time of Day</div>
+      ${Object.entries(buckets).map(([k, v]) => `
+        <div class="row" style="margin:6px 0;font-size:12.5px">
+          <span style="width:74px;color:var(--muted)">${k}</span>
+          <div class="bar-track" style="flex:1;height:8px"><div style="width:${v ? Math.max(4, Math.round(100 * v / maxB)) : 0}%;background:var(--green)"></div></div>
+          <span style="width:46px;text-align:right;color:var(--soft)">${v}w</span>
+        </div>`).join("")}
+    </div>
+  `;
+}
+
+// ================= TAB 4: AI SUMMARY (BYOK) =================
+let sumProvider = localStorage.getItem("tinyflow.m.prov") || "gemini";
+if (!LLM_PROVIDERS[sumProvider]) sumProvider = "gemini";
+let sumDate = todayStr();
+let sumStyle = "daily";
+const liveModelsCache = {};
+
+function renderSummaryTab() {
+  $("sum-providers").innerHTML = Object.entries(LLM_PROVIDERS).map(([k, v]) =>
+    `<button class="pill ${k === sumProvider ? "active" : ""}" data-p="${k}">${esc(v.label)}</button>`
+  ).join("");
+
+  $("sum-key").value = localStorage.getItem(`tinyflow.m.key.${sumProvider}`) || "";
+  const models = liveModelsCache[sumProvider] || LLM_PROVIDERS[sumProvider].models;
+  const savedM = localStorage.getItem(`tinyflow.m.model.${sumProvider}`) || LLM_PROVIDERS[sumProvider].defaultModel;
+  $("sum-model-sel").innerHTML = models.map(m => `<option value="${esc(m)}" ${m === savedM ? "selected" : ""}>${esc(m)}</option>`).join("");
+  $("sum-model-custom").value = models.includes(savedM) ? "" : savedM;
+
+  const all = getHist();
+  const dates = [...new Set([todayStr(), ...all.map(x => x.date)])].sort().reverse().slice(0, 5);
+  dates.push("ALL");
+  $("sum-dates").innerHTML = dates.map(d =>
+    `<button class="pill ${d === sumDate ? "active" : ""}" data-d="${d}">${esc(dateLabel(d))}</button>`
+  ).join("");
+
+  $("sum-styles").innerHTML = Object.entries(SUMMARY_STYLES).map(([k, v]) =>
+    `<button class="pill ${k === sumStyle ? "green" : ""}" data-s="${k}">${esc(v.label)}</button>`
+  ).join("");
+
+  const savedSum = localStorage.getItem(`tinyflow.m.sum.${sumDate}.${sumStyle}`);
+  if (savedSum) $("sum-out").textContent = savedSum;
+}
+
+$("sum-providers").addEventListener("click", e => {
+  const b = e.target.closest("button[data-p]");
+  if (!b) return;
+  sumProvider = b.dataset.p;
+  localStorage.setItem("tinyflow.m.prov", sumProvider);
+  renderSummaryTab();
+});
+$("sum-dates").addEventListener("click", e => {
+  const b = e.target.closest("button[data-d]");
+  if (b) { sumDate = b.dataset.d; renderSummaryTab(); }
+});
+$("sum-styles").addEventListener("click", e => {
+  const b = e.target.closest("button[data-s]");
+  if (b) { sumStyle = b.dataset.s; renderSummaryTab(); }
+});
+$("sum-show-key").addEventListener("click", () => {
+  const inp = $("sum-key");
+  const show = inp.type === "password";
+  inp.type = show ? "text" : "password";
+  $("sum-show-key").textContent = show ? "Hide" : "Show";
+});
+$("sum-key").addEventListener("input", () => localStorage.setItem(`tinyflow.m.key.${sumProvider}`, $("sum-key").value.trim()));
+$("sum-model-sel").addEventListener("change", () => localStorage.setItem(`tinyflow.m.model.${sumProvider}`, $("sum-model-sel").value));
+
+$("sum-fetch").addEventListener("click", async () => {
+  const key = $("sum-key").value.trim();
+  if (!key && sumProvider !== "openrouter") { toast("Paste your API key first"); return; }
+  $("sum-fetch").disabled = true; $("sum-fetch").textContent = "…";
+  try {
+    let list = [];
+    if (sumProvider === "gemini") {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`);
+      const d = await r.json();
+      list = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => m.name.replace("models/", "")).sort().reverse();
+    } else if (sumProvider === "anthropic") {
+      const r = await fetch("https://api.anthropic.com/v1/models", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } });
+      const d = await r.json();
+      list = (d.data || []).map(m => m.id);
+    } else {
+      const headers = key ? { Authorization: `Bearer ${key}` } : {};
+      const r = await fetch(LLM_PROVIDERS[sumProvider].modelsUrl, { headers });
+      const d = await r.json();
+      const skip = ["whisper", "tts", "dall-e", "embedding", "moderation", "babbage", "davinci", "audio", "realtime", "sora", "image"];
+      list = (d.data || []).map(m => m.id).filter(id => !skip.some(s => id.toLowerCase().includes(s))).sort().reverse();
+    }
+    if (list.length) {
+      liveModelsCache[sumProvider] = list;
+      renderSummaryTab();
+      toast(`Loaded ${list.length} live models`);
+    } else toast("No models returned");
+  } catch (err) {
+    toast("Fetch failed: " + err.message);
+  } finally {
+    $("sum-fetch").disabled = false; $("sum-fetch").textContent = "↻ Live";
+  }
+});
+
+$("btn-summarize").addEventListener("click", async () => {
+  const key = $("sum-key").value.trim();
+  const model = ($("sum-model-custom").value.trim() || $("sum-model-sel").value).trim();
+  localStorage.setItem(`tinyflow.m.key.${sumProvider}`, key);
+  localStorage.setItem(`tinyflow.m.model.${sumProvider}`, model);
+
+  if (!key) { $("sum-status").textContent = "Please paste your API key first."; return; }
+  const all = getHist();
+  const items = (sumDate === "ALL" ? all : all.filter(x => x.date === sumDate)).slice().reverse();
+  if (!items.length) { $("sum-status").textContent = "No recordings found for this day."; return; }
+
+  $("btn-summarize").disabled = true;
+  $("sum-status").textContent = `Sending ${items.length} recordings to ${model}…`;
+
+  const blob = items.map(e => `[${e.date} ${e.time}] (${e.lang}): ${e.text}`).join("\n");
+  const sys = SUMMARY_STYLES[sumStyle].prompt;
+  const usr = `Here are my chronological voice recordings for ${dateLabel(sumDate)}:\n\n${blob}`;
+
+  try {
+    let out = "";
+    if (sumProvider === "gemini") {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ system_instruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: usr }] }] }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+      out = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+    } else if (sumProvider === "anthropic") {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model, max_tokens: 2048, system: sys, messages: [{ role: "user", content: usr }] }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+      out = (d.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
+    } else {
+      const r = await fetch(LLM_PROVIDERS[sumProvider].url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model, messages: [{ role: "system", content: sys }, { role: "user", content: usr }] }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+      out = (d.choices?.[0]?.message?.content || "").trim();
+    }
+    $("sum-out").textContent = out || "(Empty response)";
+    localStorage.setItem(`tinyflow.m.sum.${sumDate}.${sumStyle}`, out);
+    $("sum-status").textContent = "Summary ready ✓";
+  } catch (err) {
+    $("sum-out").textContent = "Error: " + err.message;
+    $("sum-status").textContent = "Request failed";
+  } finally {
+    $("btn-summarize").disabled = false;
+  }
+});
+
+$("sum-copy").addEventListener("click", () => navigator.clipboard?.writeText($("sum-out").textContent).then(() => toast("Summary copied")));
+$("sum-share").addEventListener("click", () => {
+  const t = $("sum-out").textContent;
+  if (navigator.share) navigator.share({ text: t }).catch(() => {});
+  else navigator.clipboard?.writeText(t).then(() => toast("Summary copied"));
+});
+
+// Register sw.js for COOP/COEP headers on GitHub Pages
 if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => {
     let tried = false;
