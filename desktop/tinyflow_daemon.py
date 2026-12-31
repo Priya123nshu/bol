@@ -92,8 +92,40 @@ def apply_dictionary_and_snippets(text: str, cfg: dict) -> str:
 
 # --- Win32 APIs ---
 user32 = ctypes.windll.user32
+kernel32 = ctypes.windll.kernel32
 winmm = ctypes.windll.winmm
 ole32 = ctypes.windll.ole32
+
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+# Non-HGLOBAL GDI/owner-display formats (Windows auto-synthesizes CF_BITMAP from CF_DIB/CF_DIBV5)
+_NON_HGLOBAL_FORMATS = {2, 3, 9, 14, 0x80, 0x81, 0x82, 0x83, 0x8E}
+
+user32.OpenClipboard.argtypes = [wintypes.HWND]
+user32.OpenClipboard.restype = wintypes.BOOL
+user32.CloseClipboard.argtypes = []
+user32.CloseClipboard.restype = wintypes.BOOL
+user32.EmptyClipboard.argtypes = []
+user32.EmptyClipboard.restype = wintypes.BOOL
+user32.EnumClipboardFormats.argtypes = [wintypes.UINT]
+user32.EnumClipboardFormats.restype = wintypes.UINT
+user32.GetClipboardData.argtypes = [wintypes.UINT]
+user32.GetClipboardData.restype = ctypes.c_void_p
+user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+user32.SetClipboardData.restype = ctypes.c_void_p
+user32.GetClipboardSequenceNumber.argtypes = []
+user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
+
+kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+kernel32.GlobalAlloc.restype = ctypes.c_void_p
+kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+kernel32.GlobalLock.restype = ctypes.c_void_p
+kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+kernel32.GlobalUnlock.restype = wintypes.BOOL
+kernel32.GlobalSize.argtypes = [ctypes.c_void_p]
+kernel32.GlobalSize.restype = ctypes.c_size_t
+kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+kernel32.GlobalFree.restype = ctypes.c_void_p
 
 UIA_EditControlTypeId = 50004
 UIA_ComboBoxControlTypeId = 50003
@@ -510,24 +542,124 @@ class WinMMRecorder:
         return array.array("f", (s * inv for s in samples_i16))
 
 
+_clipboard_lock = threading.Lock()
+
+
+def _open_clipboard_with_retry(attempts: int = 12, delay: float = 0.015) -> bool:
+    for _ in range(attempts):
+        if user32.OpenClipboard(None):
+            return True
+        time.sleep(delay)
+    return False
+
+
+def _save_clipboard_snapshot() -> list[tuple[int, bytes]] | None:
+    """Capture all HGLOBAL-backed clipboard formats (text, rich text, HTML, images, files)."""
+    if not _open_clipboard_with_retry():
+        return None
+    snapshot: list[tuple[int, bytes]] = []
+    try:
+        fmt = user32.EnumClipboardFormats(0)
+        while fmt:
+            if fmt not in _NON_HGLOBAL_FORMATS:
+                handle = user32.GetClipboardData(fmt)
+                if handle:
+                    size = kernel32.GlobalSize(handle)
+                    if size > 0:
+                        ptr = kernel32.GlobalLock(handle)
+                        if ptr:
+                            try:
+                                snapshot.append((fmt, ctypes.string_at(ptr, size)))
+                            finally:
+                                kernel32.GlobalUnlock(handle)
+            fmt = user32.EnumClipboardFormats(fmt)
+    finally:
+        user32.CloseClipboard()
+    return snapshot
+
+
+def _set_clipboard_unicode(text: str) -> int:
+    """Write UTF-16LE text to the Windows clipboard and return the new sequence number."""
+    encoded = text.encode("utf-16-le") + b"\x00\x00"
+    if not _open_clipboard_with_retry():
+        raise RuntimeError("Could not open Windows clipboard to write transcript")
+    try:
+        user32.EmptyClipboard()
+        hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(encoded))
+        if not hmem:
+            raise MemoryError("GlobalAlloc failed")
+        ptr = kernel32.GlobalLock(hmem)
+        if not ptr:
+            kernel32.GlobalFree(hmem)
+            raise RuntimeError("GlobalLock failed")
+        try:
+            ctypes.memmove(ptr, encoded, len(encoded))
+        finally:
+            kernel32.GlobalUnlock(hmem)
+        if not user32.SetClipboardData(CF_UNICODETEXT, hmem):
+            kernel32.GlobalFree(hmem)
+            raise RuntimeError("SetClipboardData failed")
+    finally:
+        user32.CloseClipboard()
+    return int(user32.GetClipboardSequenceNumber())
+
+
+def _restore_clipboard_snapshot(snapshot: list[tuple[int, bytes]] | None, expected_seq: int | None):
+    """Restore saved clipboard formats only if nothing else changed the clipboard in the meantime."""
+    if snapshot is None:
+        return
+    if expected_seq is not None and int(user32.GetClipboardSequenceNumber()) != expected_seq:
+        return
+    if not _open_clipboard_with_retry():
+        return
+    try:
+        user32.EmptyClipboard()
+        for fmt, data in snapshot:
+            if not data:
+                continue
+            hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not hmem:
+                continue
+            ptr = kernel32.GlobalLock(hmem)
+            if not ptr:
+                kernel32.GlobalFree(hmem)
+                continue
+            try:
+                ctypes.memmove(ptr, data, len(data))
+            finally:
+                kernel32.GlobalUnlock(hmem)
+            if not user32.SetClipboardData(fmt, hmem):
+                kernel32.GlobalFree(hmem)
+    finally:
+        user32.CloseClipboard()
+
+
 def paste_at_cursor(text: str):
-    """Copy text to clipboard and send Ctrl+V directly into whatever text box has focus."""
-    pyperclip.copy(text)
-    time.sleep(0.05)
-    extra = ctypes.pointer(wintypes.ULONG(0))
-    scan_ctrl = user32.MapVirtualKeyW(VK_CONTROL, 0)
-    scan_v = user32.MapVirtualKeyW(VK_V, 0)
-    down = (INPUT * 2)(
-        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_CONTROL, scan_ctrl, 0, 0, extra))),
-        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_V, scan_v, 0, 0, extra))),
-    )
-    up = (INPUT * 2)(
-        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_V, scan_v, KEYEVENTF_KEYUP, 0, extra))),
-        INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_CONTROL, scan_ctrl, KEYEVENTF_KEYUP, 0, extra))),
-    )
-    user32.SendInput(2, ctypes.byref(down), ctypes.sizeof(INPUT))
-    time.sleep(0.025)
-    user32.SendInput(2, ctypes.byref(up), ctypes.sizeof(INPUT))
+    """Save clipboard (all formats), paste transcript with Ctrl+V, then restore original clipboard."""
+    with _clipboard_lock:
+        snapshot = _save_clipboard_snapshot()
+        expected_seq: int | None = None
+        try:
+            expected_seq = _set_clipboard_unicode(text)
+            time.sleep(0.05)
+            extra = ctypes.pointer(wintypes.ULONG(0))
+            scan_ctrl = user32.MapVirtualKeyW(VK_CONTROL, 0)
+            scan_v = user32.MapVirtualKeyW(VK_V, 0)
+            down = (INPUT * 2)(
+                INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_CONTROL, scan_ctrl, 0, 0, extra))),
+                INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_V, scan_v, 0, 0, extra))),
+            )
+            up = (INPUT * 2)(
+                INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_V, scan_v, KEYEVENTF_KEYUP, 0, extra))),
+                INPUT(type=INPUT_KEYBOARD, union=_INPUTunion(ki=KEYBDINPUT(VK_CONTROL, scan_ctrl, KEYEVENTF_KEYUP, 0, extra))),
+            )
+            user32.SendInput(2, ctypes.byref(down), ctypes.sizeof(INPUT))
+            time.sleep(0.025)
+            user32.SendInput(2, ctypes.byref(up), ctypes.sizeof(INPUT))
+            # Give the target app time to read the pasted clipboard before restoring
+            time.sleep(0.25)
+        finally:
+            _restore_clipboard_snapshot(snapshot, expected_seq)
 
 
 class FloatingHUD:

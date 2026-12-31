@@ -296,6 +296,11 @@ header {
   font-weight: 700;
 }
 .side-btn:disabled { opacity: 0.4; }
+.side-btn.copied {
+  background: var(--green-soft);
+  border-color: #86efac;
+  color: var(--green);
+}
 
 .mic-btn {
   width: 80px;
@@ -565,10 +570,10 @@ header {
     <div class="live-wrap">
       <div class="live-card">
         <div class="live-head">
-          <span id="live-meta">On-device · English &amp; Hindi</span>
+          <span id="live-meta">Dictate, then copy · English &amp; Hindi</span>
           <span id="timer">00:00</span>
         </div>
-        <div id="out"><span class="empty">Tap the blue mic button below and start speaking. All past recordings are neatly saved in the History tab.</span></div>
+        <div id="out"><span class="empty">Tap the blue mic button to dictate, then tap Copy to paste into any app. Past recordings are saved in the History tab.</span></div>
       </div>
     </div>
 
@@ -842,6 +847,6 @@ onmessage = async ev => {
 };
 </script>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

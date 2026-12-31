@@ -415,6 +415,30 @@ function stopRec() {
 
 $("mic").addEventListener("click", () => recording ? stopRec() : startRec());
 
+let copyBtnTimer = null;
+function confirmCopyBtn() {
+  const b = $("btn-copy");
+  b.textContent = "Copied ✓";
+  b.classList.add("copied");
+  clearTimeout(copyBtnTimer);
+  copyBtnTimer = setTimeout(() => {
+    b.textContent = "Copy";
+    b.classList.remove("copied");
+  }, 1600);
+}
+
+async function copyTranscriptText(t, toastMsg = "Copied to clipboard ✓") {
+  if (!t) return false;
+  try {
+    await navigator.clipboard.writeText(t);
+    confirmCopyBtn();
+    toast(toastMsg);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function onFinished() {
   const raw = wordsToText([...committed, ...openW, ...tail]);
   const { text, fillers } = cleanAndFix(raw);
@@ -442,13 +466,16 @@ function onFinished() {
   });
   saveHist(list);
 
-  navigator.clipboard?.writeText(text).then(() => toast(`Copied · ${wpm ? wpm + " wpm" : words + "w"}`)).catch(() => {});
-  setStatus(`Saved to History (${wpm ? wpm + " wpm · " : ""}${words} words) ✓`);
+  copyTranscriptText(text, `Copied · ${wpm ? wpm + " wpm" : words + "w"}`).then(ok => {
+    setStatus(ok
+      ? `Copied ✓ · Ready to paste into any app (${words} words)`
+      : `Done (${words} words) — tap Copy below to copy`);
+  });
 }
 
 $("btn-copy").addEventListener("click", () => {
   const t = $("out").textContent.trim();
-  if (t) navigator.clipboard?.writeText(t).then(() => toast("Copied"));
+  copyTranscriptText(t, "Copied to clipboard ✓");
 });
 $("btn-share").addEventListener("click", () => {
   const t = $("out").textContent.trim();

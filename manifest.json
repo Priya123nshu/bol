@@ -1,6 +1,7 @@
 {
-  "name": "BOL — On-Device Voice",
+  "name": "BOL — Dictate, Then Copy",
   "short_name": "BOL",
+  "description": "On-device English and Hindi voice dictation for phones — dictate, then copy into any app.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
