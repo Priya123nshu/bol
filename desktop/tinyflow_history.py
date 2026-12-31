@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 import json
 import os
 import subprocess
+import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog
@@ -348,7 +349,10 @@ def call_byok_llm(provider: str, api_key: str, model: str, base_url: str, system
 def ensure_daemon_running():
     try:
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        subprocess.Popen(["schtasks", "/run", "/tn", "TinyFlow"], creationflags=flags)
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        if not os.path.exists(pyw):
+            pyw = "pythonw"
+        subprocess.Popen([pyw, str(DAEMON_DIR / "tinyflow_daemon.py")], cwd=str(ROOT_DIR), creationflags=flags)
     except Exception:
         pass
 
