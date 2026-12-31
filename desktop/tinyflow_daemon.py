@@ -49,7 +49,7 @@ DEFAULT_CONFIG = {
         {"from": "tiny flow", "to": "TinyFlow"},
     ],
     "snippets": [
-        {"trigger": "my signoff", "expansion": "Best regards,\nPriyanshu"},
+        {"trigger": "my signoff", "expansion": "Best regards,\nYour Name"},
     ],
 }
 

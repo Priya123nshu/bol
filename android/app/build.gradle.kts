@@ -16,10 +16,10 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../bol-release.jks")
-            storePassword = "bolvoice2026"
-            keyAlias = "bol"
-            keyPassword = "bolvoice2026"
+            storeFile = file(System.getenv("BOL_KEYSTORE_PATH") ?: "../bol-release.jks")
+            storePassword = System.getenv("BOL_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("BOL_KEY_ALIAS") ?: "bol"
+            keyPassword = System.getenv("BOL_KEY_PASSWORD") ?: ""
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true

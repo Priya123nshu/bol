@@ -69,7 +69,7 @@ DEFAULT_CONFIG = {
         {"from": "tiny flow", "to": "TinyFlow"},
     ],
     "snippets": [
-        {"trigger": "my signoff", "expansion": "Best regards,\nPriyanshu"},
+        {"trigger": "my signoff", "expansion": "Best regards,\nYour Name"},
     ],
 }
 
@@ -1466,9 +1466,9 @@ class TinyFlowApp:
         store_card = tk.Frame(self.main, bg=SURFACE, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=14)
         store_card.pack(fill="x", padx=24, pady=(0, 12))
         tk.Label(store_card, text="STORAGE & PRIVACY (WHAT TO STORE)", fg=MUTED, bg=SURFACE, font=("Segoe UI Semibold", 8)).pack(anchor="w", pady=(0, 8))
-        self._toggle_row(store_card, "Save Daily Dictation History", "Store transcripts & WPM insights locally in e:\\tinyasr\\data\\history.jsonl.", "save_history")
-        self._toggle_row(store_card, "Track Active App Names", "Record which app (Antigravity, Chrome, etc.) you pasted into.", "track_apps")
-        self._toggle_row(store_card, "Save Voice Audio Clips (.wav)", "Keep 16 kHz audio recordings in e:\\tinyasr\\data\\audio\\ (uses disk space).", "save_audio")
+        self._toggle_row(store_card, "Save Daily Dictation History", "Store transcripts & WPM insights locally in data\\history.jsonl.", "save_history")
+        self._toggle_row(store_card, "Track Active App Names", "Record which app you pasted into.", "track_apps")
+        self._toggle_row(store_card, "Save Voice Audio Clips (.wav)", "Keep 16 kHz audio recordings in data\\audio\\ (uses disk space).", "save_audio")
 
         # Phone Mobile Link card
         phone_card = tk.Frame(self.main, bg=SURFACE, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
