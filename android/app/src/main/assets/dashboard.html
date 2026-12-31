@@ -271,14 +271,15 @@ function renderHistory() {
   const totW = items.reduce((a, x) => a + (x.words || 0), 0);
   $("hist-stats").textContent = `${items.length} recording${items.length === 1 ? "" : "s"} · ${totW.toLocaleString()} words · ${timeSaved(totW)} saved`;
   if (!items.length) { $("hist-list").innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:26px">No recordings for this day yet.</div>`; return; }
-  $("hist-list").innerHTML = items.map(it => {
+  $("hist-list").innerHTML = items.map((it, idx) => {
     const isHi = (it.lang || "").startsWith("HI");
-    return `<div class="hist-item" data-id="${it.id}">
+    return `<div class="hist-item" data-idx="${idx}">
       <div class="hist-meta"><span>${histDate === "ALL" ? esc(it.date) + " · " : ""}${esc(it.time || "")}</span><span class="tag ${isHi ? "hi" : "en"}">${esc(it.lang || "EN")}</span>${it.wpm ? `<span class="tag wpm">${it.wpm} wpm</span>` : ""}</div>
       <div class="hist-text">${esc(it.text)}</div>
       <div class="hist-actions"><button class="mini" data-act="copy">Copy</button><button class="mini" data-act="share">Share</button><button class="mini" data-act="del" style="margin-left:auto;color:var(--muted)">Delete</button></div>
     </div>`;
   }).join("");
+  window._renderedHist = items;
 }
 $("hist-dates").onclick = e => { const b = e.target.closest("button[data-d]"); if (b) { histDate = b.dataset.d; renderHistory(); } };
 $("hist-search").oninput = renderHistory;
@@ -291,11 +292,15 @@ $("btn-copy-day").onclick = () => {
 };
 $("hist-list").onclick = e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
-  const id = +b.closest(".hist-item").dataset.id;
-  const it = getHist().find(x => x.id === id); if (!it) return;
+  const idx = +b.closest(".hist-item").dataset.idx;
+  const it = (window._renderedHist || [])[idx]; if (!it) return;
   if (b.dataset.act === "copy") { window.BolApp.copyText(it.text); toast("Copied ✓"); }
   else if (b.dataset.act === "share") window.BolApp.shareText(it.text);
-  else if (b.dataset.act === "del") { window.BolApp.deleteHistory(id); renderHistory(); }
+  else if (b.dataset.act === "del") {
+    window.BolApp.deleteHistory(Number(it.id) || -1, String(it.text || ""), String(it.time || ""));
+    toast("Deleted");
+    renderHistory();
+  }
 };
 
 // INSIGHTS

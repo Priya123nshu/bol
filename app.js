@@ -504,10 +504,10 @@ function renderHistoryTab() {
     $("hist-list").innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:28px 16px">No recordings for this day yet.</div>`;
     return;
   }
-  $("hist-list").innerHTML = items.map(it => {
+  $("hist-list").innerHTML = items.map((it, idx) => {
     const isHi = (it.lang || "").startsWith("HI");
     return `
-      <div class="hist-item" data-id="${it.id}">
+      <div class="hist-item" data-idx="${idx}">
         <div class="hist-meta">
           <span>${histDate === "ALL" ? esc(it.date) + " · " : ""}${esc(it.time)}</span>
           <span class="tag ${isHi ? "hi" : "en"}">${esc(it.lang || "EN")}</span>
@@ -521,6 +521,7 @@ function renderHistoryTab() {
         </div>
       </div>`;
   }).join("");
+  window._renderedHist = items;
 }
 
 $("hist-dates").addEventListener("click", e => {
@@ -538,13 +539,25 @@ $("btn-copy-day").addEventListener("click", () => {
 $("hist-list").addEventListener("click", e => {
   const b = e.target.closest("button[data-act]");
   if (!b) return;
-  const id = +b.closest(".hist-item").dataset.id;
-  const all = getHist();
-  const it = all.find(x => x.id === id);
+  const idx = +b.closest(".hist-item").dataset.idx;
+  const it = (window._renderedHist || [])[idx];
   if (!it) return;
   if (b.dataset.act === "copy") navigator.clipboard?.writeText(it.text).then(() => toast("Copied"));
   else if (b.dataset.act === "share") navigator.share ? navigator.share({ text: it.text }).catch(() => {}) : navigator.clipboard?.writeText(it.text).then(() => toast("Copied"));
-  else if (b.dataset.act === "del") { saveHist(all.filter(x => x.id !== id)); renderHistoryTab(); }
+  else if (b.dataset.act === "del") {
+    const all = getHist();
+    let removed = false;
+    const next = all.filter(x => {
+      if (!removed && ((it.id && x.id === it.id) || (!it.id && x.text === it.text && x.time === it.time))) {
+        removed = true;
+        return false;
+      }
+      return true;
+    });
+    saveHist(next);
+    toast("Deleted");
+    renderHistoryTab();
+  }
 });
 
 // ================= TAB 3: INSIGHTS =================

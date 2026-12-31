@@ -129,15 +129,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun deleteHistory(id: Long) {
+        fun deleteHistory(id: Long, text: String, time: String) {
             val prefs = getSharedPreferences(BolOverlayService.PREFS_NAME, MODE_PRIVATE)
             val arr = try { JSONArray(prefs.getString(BolOverlayService.KEY_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
             val next = JSONArray()
+            var removed = false
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
-                if (obj.optLong("id", -1L) != id) next.put(obj)
+                val objId = obj.optLong("id", -1L)
+                val match = if (id > 0L && objId > 0L) (objId == id)
+                else (obj.optString("text", "") == text && obj.optString("time", "") == time)
+                if (match && !removed) {
+                    removed = true
+                    continue
+                }
+                next.put(obj)
             }
-            prefs.edit().putString(BolOverlayService.KEY_HISTORY, next.toString()).apply()
+            prefs.edit().putString(BolOverlayService.KEY_HISTORY, next.toString()).commit()
         }
 
         @JavascriptInterface
