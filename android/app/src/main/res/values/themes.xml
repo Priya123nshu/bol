@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.BOL" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:statusBarColor">#F5F7FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorPrimary">#2563EB</item>
+    </style>
+</resources>

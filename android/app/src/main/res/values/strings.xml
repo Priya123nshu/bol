@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">BOL</string>
+    <string name="accessibility_label">BOL Auto-Paste</string>
+    <string name="accessibility_desc">Allows BOL to paste your dictated text directly into WhatsApp and other apps when you tap Stop on the floating BOL button.</string>
+</resources>

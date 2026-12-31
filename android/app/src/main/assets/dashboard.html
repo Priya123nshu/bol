@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BOL</title>
+<style>
+:root {
+  --bg: #f5f7fc; --surface: #ffffff; --surface-2: #eef2f9; --border: #dfe5f0;
+  --text: #0f172a; --soft: #334155; --muted: #64748b; --faint: #94a3b8;
+  --accent: #2563eb; --accent-soft: #e0ecff; --coral: #ff5238; --coral-soft: #ffe7e3;
+  --green: #059669; --green-soft: #dcfce7; --amber: #d97706; --amber-soft: #fef3c7;
+  --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, Roboto, sans-serif; font-size: 16px; overflow: hidden; }
+.shell { display: flex; flex-direction: column; width: 100%; height: 100dvh; background: radial-gradient(circle at 12% 0%, rgba(37,99,235,.08), transparent 42%), radial-gradient(circle at 92% 4%, rgba(255,90,54,.09), transparent 40%), var(--bg); overflow: hidden; }
+header { flex-shrink: 0; padding: 14px 18px 12px; display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.9); border-bottom: 1px solid var(--border); }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-family: Georgia, serif; font-size: 25px; font-weight: 800; }
+.brand img { width: 32px; height: 32px; border-radius: 9px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--soft); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.on { background: var(--green); }
+.page { display: none; flex: 1; min-height: 0; width: 100%; flex-direction: column; overflow: hidden; }
+.page.active { display: flex; }
+.scroll-body { flex: 1; min-height: 0; width: 100%; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+.card { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; box-shadow: var(--shadow); }
+.card-label { font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; margin-bottom: 10px; }
+.btn-primary { width: 100%; border: 0; background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); color: #fff; font: inherit; font-size: 16px; font-weight: 700; padding: 15px 16px; border-radius: 15px; box-shadow: 0 6px 20px rgba(37,99,235,.25); }
+.btn-primary.stop { background: linear-gradient(135deg, #ff5238 0%, #dc2626 100%); box-shadow: 0 6px 20px rgba(255,82,56,.28); }
+.btn-primary:disabled { opacity: .5; }
+.lang-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.lang-btn { border: 0; background: var(--surface-2); color: var(--soft); font: inherit; font-size: 14px; font-weight: 700; padding: 10px 4px; border-radius: 10px; }
+.lang-btn.active { background: var(--accent); color: #fff; }
+.perm-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--surface-2); font-size: 15px; font-weight: 600; }
+.perm-row:last-child { border-bottom: 0; }
+.pbadge { font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; border: 0; }
+.pbadge.ok { background: var(--green-soft); color: var(--green); }
+.pbadge.no { background: var(--accent-soft); color: var(--accent); }
+.err-box { background: #fee2e2; color: #b91c1c; border-radius: 12px; padding: 11px 14px; font-size: 13px; font-weight: 600; display: none; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { border: 1px solid var(--border); background: var(--surface); color: var(--soft); font: inherit; font-size: 13.5px; font-weight: 700; padding: 7px 13px; border-radius: 999px; }
+.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pill.green { background: var(--green-soft); border-color: #86efac; color: var(--green); }
+.inp { width: 100%; background: var(--surface-2); border: 1.5px solid var(--border); border-radius: 12px; color: var(--text); font: inherit; font-size: 15px; padding: 10px 13px; outline: none; }
+.inp:focus { border-color: var(--accent); background: #fff; }
+.row { display: flex; gap: 10px; align-items: center; }
+.mini { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; }
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+.kpi-t { font-size: 11px; font-weight: 800; color: var(--muted); letter-spacing: .05em; }
+.kpi-v { font-size: 25px; font-weight: 800; margin-top: 4px; }
+.kpi-s { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.metric-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--surface-2); font-size: 14.5px; }
+.metric-row:last-child { border-bottom: 0; }
+.bar-track { height: 11px; background: var(--surface-2); border-radius: 99px; overflow: hidden; display: flex; }
+.hist-item { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+.hist-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.tag { font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 8px; }
+.tag.en { background: var(--accent-soft); color: var(--accent); }
+.tag.hi { background: var(--amber-soft); color: var(--amber); }
+.tag.wpm { background: var(--green-soft); color: var(--green); }
+.hist-text { font-size: 16px; line-height: 1.55; white-space: pre-wrap; }
+.hist-actions { display: flex; gap: 10px; margin-top: 10px; }
+.sum-out { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; min-height: 150px; }
+.tabbar { flex-shrink: 0; width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--border); padding: 8px 8px 10px; }
+.tab-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; padding: 7px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 12px; }
+.tab-btn svg { width: 22px; height: 22px; }
+.tab-btn.active { color: var(--accent); background: var(--accent-soft); }
+.toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-16px); background: var(--text); color: #fff; padding: 9px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: all .2s; z-index: 99; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand"><img src="icon.png" alt="BOL"><span>BOL</span></div>
+    <div class="badge"><span id="dot" class="dot"></span><span id="state-txt">Stopped</span></div>
+  </header>
+
+  <!-- TAB 1: FLOATING CONTROL -->
+  <section class="page active" id="page-home">
+    <div class="scroll-body">
+      <button class="btn-primary" id="btn-float">Start Floating BOL Button</button>
+      <div class="err-box" id="err-box"></div>
+
+      <div class="card">
+        <div class="card-label">Recognition Language (100% Offline)</div>
+        <div class="lang-bar" id="lang-bar">
+          <button class="lang-btn" data-m="auto">Auto</button>
+          <button class="lang-btn" data-m="en">English</button>
+          <button class="lang-btn" data-m="hi">Hindi</button>
+          <button class="lang-btn" data-m="hi-Deva">हिन्दी</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Permissions</div>
+        <div class="perm-row" id="row-mic"><span>1. Microphone Access</span><button class="pbadge no" id="b-mic">Allow</button></div>
+        <div class="perm-row" id="row-ov"><span>2. Display Over Other Apps</span><button class="pbadge no" id="b-ov">Enable</button></div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">How to Use Over WhatsApp</div>
+        <div style="font-size:14.5px;color:var(--soft);line-height:1.6">
+          1. Tap <b>Start Floating BOL Button</b> above.<br>
+          2. Open <b>WhatsApp</b> (or any app) — the floating <b>🎙 BOL</b> pill stays on top.<br>
+          3. Tap <b>🎙 BOL</b> → speak → tap <b>■ Stop</b>.<br>
+          4. BOL transcribes 100% offline and copies straight to your clipboard paste bar!
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: HISTORY -->
+  <section class="page" id="page-history">
+    <div class="scroll-body">
+      <div class="pill-row" id="hist-dates"></div>
+      <div class="row">
+        <input class="inp" id="hist-search" placeholder="Search recordings…" style="flex:1">
+        <button class="mini" id="btn-copy-day">Copy Day</button>
+      </div>
+      <div id="hist-stats" style="font-size:13.5px;font-weight:600;color:var(--muted)"></div>
+      <div id="hist-list" style="display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: INSIGHTS -->
+  <section class="page" id="page-insights">
+    <div class="scroll-body" id="insights-body"></div>
+  </section>
+
+  <!-- TAB 4: AI SUMMARY (BYOK) -->
+  <section class="page" id="page-summary">
+    <div class="scroll-body">
+      <div class="card">
+        <div class="card-label">LLM Provider (Bring Your Own Key)</div>
+        <div class="pill-row" id="sum-providers" style="margin-bottom:12px"></div>
+        <div class="row" style="margin-bottom:10px">
+          <input class="inp" id="sum-key" type="password" placeholder="Paste your API key…" style="flex:1">
+          <button class="mini" id="sum-show-key">Show</button>
+        </div>
+        <div class="row">
+          <select class="inp" id="sum-model-sel" style="flex:1"></select>
+          <button class="mini" id="sum-fetch">↻ Live</button>
+        </div>
+        <input class="inp" id="sum-model-custom" placeholder="Or type any exact model ID…" style="margin-top:10px">
+      </div>
+
+      <div class="card">
+        <div class="card-label">Day &amp; Summary Style</div>
+        <div class="pill-row" id="sum-dates" style="margin-bottom:10px"></div>
+        <div class="pill-row" id="sum-styles"></div>
+      </div>
+
+      <button class="btn-primary" id="btn-summarize">✦ Generate Daily Summary</button>
+      <div id="sum-status" style="font-size:13.5px;font-weight:600;color:var(--muted);text-align:center"></div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="card-label" style="margin:0">Summary Output</div>
+          <div class="row">
+            <button class="mini" id="sum-copy">Copy</button>
+            <button class="mini" id="sum-share">Share</button>
+          </div>
+        </div>
+        <div class="sum-out" id="sum-out">Enter your API key above and tap "✦ Generate Daily Summary" to analyze everything you spoke today.</div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      <span>BOL Mic</span>
+    </button>
+    <button class="tab-btn" data-tab="history">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+      <span>History</span>
+    </button>
+    <button class="tab-btn" data-tab="insights">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span>Insights</span>
+    </button>
+    <button class="tab-btn" data-tab="summary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
+      <span>AI Summary</span>
+    </button>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+const LLM_PROVIDERS = {
+  gemini: { label: "Gemini", defaultModel: "gemini-3.8-flash", models: ["gemini-4-carbon","gemini-4-neon","gemini-4-hydrogen","gemini-helium","gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite","gemini-3.1-pro-preview","gemini-flash-latest","gemini-2.5-flash"] },
+  openai: { label: "OpenAI", defaultModel: "gpt-6.2-sol", url: "https://api.openai.com/v1/chat/completions", modelsUrl: "https://api.openai.com/v1/models", models: ["gpt-6.3-astra","gpt-6.2-astra","gpt-6.2-sol","gpt-6.1-sol","gpt-6-luna","gpt-5.6-sol","gpt-5","gpt-5-mini","gpt-5-nano"] },
+  anthropic: { label: "Claude", defaultModel: "claude-sonnet-4-6", url: "https://api.anthropic.com/v1/messages", modelsUrl: "https://api.anthropic.com/v1/models", models: ["claude-opus-4-8","claude-opus-4-7","claude-opus-4-6","claude-sonnet-4-6","claude-sonnet-4","claude-haiku-4-5","claude-opus-4"] },
+  groq: { label: "Groq", defaultModel: "llama-3.3-70b-versatile", url: "https://api.groq.com/openai/v1/chat/completions", modelsUrl: "https://api.groq.com/openai/v1/models", models: ["llama-3.3-70b-versatile","meta-llama/llama-4-maverick-17b-128e-instruct","meta-llama/llama-4-scout-17b-16e-instruct","llama-3.1-8b-instant","qwen-qwq-32b","deepseek-r1-distill-llama-70b"] },
+  openrouter: { label: "OpenRouter", defaultModel: "google/gemini-3.8-flash", url: "https://openrouter.ai/api/v1/chat/completions", modelsUrl: "https://openrouter.ai/api/v1/models", models: ["openai/gpt-6.3-astra","openai/gpt-6.2-sol","google/gemini-4-neon","google/gemini-3.8-flash","anthropic/claude-opus-4-6","anthropic/claude-sonnet-4-6","deepseek/deepseek-r1"] },
+};
+const SUMMARY_STYLES = {
+  daily: { label: "Daily Digest", prompt: "Analyze these chronological voice dictations (English/Hindi) from morning to night. Produce a crisp Daily Digest in English with: 1. Overview 2. Key Accomplishments 3. Meetings & Conversations 4. Action Items ([ ] checklist) 5. Key Ideas & Insights. Stay strictly grounded in the dictations." },
+  meeting: { label: "Meeting Notes", prompt: "Extract structured Meeting Notes from these voice dictations: Context & Topics, Key Decisions, Action Items, and Open Questions." },
+  tasks: { label: "To-Do & Tasks", prompt: "Extract every task, reminder, and follow-up from these voice dictations as clean [ ] checklist items grouped by priority." },
+  insights: { label: "Key Insights", prompt: "Distill the most valuable insights, ideas, learnings, and patterns from these voice dictations into concise bullet points." },
+};
+
+let toastT = null;
+function toast(m) { const e = $("toast"); e.textContent = m; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("show"), 2000); }
+function todayStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+function dateLabel(ds) { if (ds === "ALL") return "All Days"; if (ds === todayStr()) return "Today"; const y = new Date(Date.now()-86400000); const ys = `${y.getFullYear()}-${String(y.getMonth()+1).padStart(2,"0")}-${String(y.getDate()).padStart(2,"0")}`; return ds === ys ? "Yesterday" : ds; }
+function timeSaved(w) { const m = w * (1/40 - 1/150); return m < 1 ? `${Math.round(m*60)}s` : `${m.toFixed(1)}m`; }
+
+function getHist() {
+  try {
+    const raw = JSON.parse(window.BolApp.getHistory() || "[]");
+    const t = todayStr();
+    return raw.map(it => ({ date: it.date || t, hour: it.hour ?? 12, words: it.words ?? (it.text ? it.text.trim().split(/\s+/).filter(Boolean).length : 0), audio_sec: it.audio_sec ?? 0, wpm: it.wpm ?? 0, fillers: it.fillers ?? 0, ...it }));
+  } catch { return []; }
+}
+
+window.refreshNativeState = function() {
+  try {
+    const st = JSON.parse(window.BolApp.getState());
+    $("dot").classList.toggle("on", !!st.running);
+    $("state-txt").textContent = st.running ? "Floating Active" : "Stopped";
+    $("btn-float").textContent = st.running ? "Stop Floating BOL Button" : "Start Floating BOL Button";
+    $("btn-float").classList.toggle("stop", !!st.running);
+    $("b-mic").textContent = st.hasMic ? "Allowed ✓" : "Allow";
+    $("b-mic").className = "pbadge " + (st.hasMic ? "ok" : "no");
+    $("b-ov").textContent = st.hasOverlay ? "Allowed ✓" : "Enable";
+    $("b-ov").className = "pbadge " + (st.hasOverlay ? "ok" : "no");
+    document.querySelectorAll(".lang-btn").forEach(b => b.classList.toggle("active", b.dataset.m === st.mode));
+    if (st.lastError) { $("err-box").textContent = "Engine error: " + st.lastError; $("err-box").style.display = "block"; }
+    else { $("err-box").style.display = "none"; }
+    if (curTab === "history") renderHistory();
+    if (curTab === "insights") renderInsights();
+  } catch {}
+};
+
+$("btn-float").onclick = () => { window.BolApp.toggleOverlay(); setTimeout(window.refreshNativeState, 250); };
+$("row-mic").onclick = () => window.BolApp.requestMic();
+$("row-ov").onclick = () => window.BolApp.requestOverlay();
+$("lang-bar").onclick = e => { const b = e.target.closest("button[data-m]"); if (b) { window.BolApp.setMode(b.dataset.m); window.refreshNativeState(); toast("Language: " + b.textContent); } };
+
+let curTab = "home";
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    curTab = btn.dataset.tab;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + curTab));
+    if (curTab === "history") renderHistory();
+    if (curTab === "insights") renderInsights();
+    if (curTab === "summary") renderSummary();
+  };
+});
+
+// HISTORY
+let histDate = todayStr();
+function renderHistory() {
+  const all = getHist();
+  const dates = [...new Set([todayStr(), ...all.map(x => x.date)])].sort().reverse().slice(0, 7);
+  dates.push("ALL");
+  $("hist-dates").innerHTML = dates.map(d => `<button class="pill ${d === histDate ? "active" : ""}" data-d="${d}">${esc(dateLabel(d))}</button>`).join("");
+  const q = $("hist-search").value.trim().toLowerCase();
+  let items = histDate === "ALL" ? all : all.filter(x => x.date === histDate);
+  if (q) items = items.filter(x => x.text.toLowerCase().includes(q));
+  const totW = items.reduce((a, x) => a + (x.words || 0), 0);
+  $("hist-stats").textContent = `${items.length} recording${items.length === 1 ? "" : "s"} · ${totW.toLocaleString()} words · ${timeSaved(totW)} saved`;
+  if (!items.length) { $("hist-list").innerHTML = `<div class="card" style="text-align:center;color:var(--muted);padding:26px">No recordings for this day yet.</div>`; return; }
+  $("hist-list").innerHTML = items.map(it => {
+    const isHi = (it.lang || "").startsWith("HI");
+    return `<div class="hist-item" data-id="${it.id}">
+      <div class="hist-meta"><span>${histDate === "ALL" ? esc(it.date) + " · " : ""}${esc(it.time || "")}</span><span class="tag ${isHi ? "hi" : "en"}">${esc(it.lang || "EN")}</span>${it.wpm ? `<span class="tag wpm">${it.wpm} wpm</span>` : ""}</div>
+      <div class="hist-text">${esc(it.text)}</div>
+      <div class="hist-actions"><button class="mini" data-act="copy">Copy</button><button class="mini" data-act="share">Share</button><button class="mini" data-act="del" style="margin-left:auto;color:var(--muted)">Delete</button></div>
+    </div>`;
+  }).join("");
+}
+$("hist-dates").onclick = e => { const b = e.target.closest("button[data-d]"); if (b) { histDate = b.dataset.d; renderHistory(); } };
+$("hist-search").oninput = renderHistory;
+$("btn-copy-day").onclick = () => {
+  const all = getHist();
+  const items = (histDate === "ALL" ? all : all.filter(x => x.date === histDate)).slice().reverse();
+  if (!items.length) return;
+  window.BolApp.copyText(items.map(it => `[${it.time || ""}] ${it.text}`).join("\n\n"));
+  toast("Copied all day ✓");
+};
+$("hist-list").onclick = e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = +b.closest(".hist-item").dataset.id;
+  const it = getHist().find(x => x.id === id); if (!it) return;
+  if (b.dataset.act === "copy") { window.BolApp.copyText(it.text); toast("Copied ✓"); }
+  else if (b.dataset.act === "share") window.BolApp.shareText(it.text);
+  else if (b.dataset.act === "del") { window.BolApp.deleteHistory(id); renderHistory(); }
+};
+
+// INSIGHTS
+function computeStreak(datesSet) {
+  let s = 0, d = new Date();
+  const fmt = dt => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+  if (!datesSet.has(fmt(d))) d = new Date(d.getTime() - 86400000);
+  while (datesSet.has(fmt(d))) { s++; d = new Date(d.getTime() - 86400000); }
+  return s;
+}
+function renderInsights() {
+  const all = getHist();
+  const totW = all.reduce((a, x) => a + (x.words || 0), 0);
+  const totSec = all.reduce((a, x) => a + (x.audio_sec || 0), 0);
+  const totFill = all.reduce((a, x) => a + (x.fillers || 0), 0);
+  const wpms = all.map(x => x.wpm || 0).filter(v => v > 0);
+  const avgWpm = wpms.length ? Math.round(wpms.reduce((a, b) => a + b, 0) / wpms.length) : 0;
+  const maxWpm = wpms.length ? Math.max(...wpms) : 0;
+  const streak = computeStreak(new Set(all.map(x => x.date)));
+  const clarity = totW ? ((100 * totW) / (totW + totFill)).toFixed(1) : "100.0";
+  const enW = all.filter(x => !(x.lang || "EN").startsWith("HI")).reduce((a, x) => a + (x.words || 0), 0);
+  const hiW = all.filter(x => (x.lang || "").startsWith("HI")).reduce((a, x) => a + (x.words || 0), 0);
+  const enPct = (enW + hiW) ? Math.round((100 * enW) / (enW + hiW)) : 0;
+  const hiPct = (enW + hiW) ? 100 - enPct : 0;
+  const buckets = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
+  for (const e of all) { const h = e.hour ?? 12; if (h >= 5 && h < 12) buckets.Morning += e.words||0; else if (h >= 12 && h < 17) buckets.Afternoon += e.words||0; else if (h >= 17 && h < 21) buckets.Evening += e.words||0; else buckets.Night += e.words||0; }
+  const maxB = Math.max(1, ...Object.values(buckets));
+  $("insights-body").innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-t">AVG SPEED</div><div class="kpi-v" style="color:var(--accent)">${avgWpm ? avgWpm + " wpm" : "—"}</div><div class="kpi-s">${avgWpm ? (avgWpm/40).toFixed(1) + "× vs typing" : "Speak to measure"}</div></div>
+      <div class="kpi"><div class="kpi-t">TOTAL WORDS</div><div class="kpi-v">${totW.toLocaleString()}</div><div class="kpi-s">${all.length} recordings</div></div>
+      <div class="kpi"><div class="kpi-t">TIME SAVED</div><div class="kpi-v" style="color:var(--green)">${timeSaved(totW)}</div><div class="kpi-s">vs 40 wpm typing</div></div>
+      <div class="kpi"><div class="kpi-t">STREAK</div><div class="kpi-v" style="color:var(--amber)">${streak} day${streak === 1 ? "" : "s"}</div><div class="kpi-s">active days</div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Pace &amp; Clarity</div>
+      <div class="metric-row"><span style="color:var(--muted)">Fastest Burst</span><strong>${maxWpm ? maxWpm + " wpm" : "—"}</strong></div>
+      <div class="metric-row"><span style="color:var(--muted)">Speaking Clarity</span><strong>${clarity}% (${totFill} fillers cleaned)</strong></div>
+      <div class="metric-row"><span style="color:var(--muted)">Total Audio Spoken</span><strong>${totSec >= 60 ? (totSec/60).toFixed(1) + " min" : Math.round(totSec) + " sec"}</strong></div>
+      <div class="metric-row"><span style="color:var(--muted)">Avg Words / Clip</span><strong>${all.length ? (totW/all.length).toFixed(1) : 0} words</strong></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Language Split (EN vs HI)</div>
+      <div class="bar-track" style="margin-bottom:8px"><div style="width:${enPct}%;background:var(--accent)"></div><div style="width:${hiPct}%;background:var(--amber)"></div></div>
+      <div class="row" style="justify-content:space-between;font-size:14px;font-weight:700"><span style="color:var(--accent)">● English ${enPct}% (${enW}w)</span><span style="color:var(--amber)">● Hindi ${hiPct}% (${hiW}w)</span></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Time of Day</div>
+      ${Object.entries(buckets).map(([k, v]) => `<div class="row" style="margin:7px 0;font-size:14px;font-weight:600"><span style="width:84px;color:var(--muted)">${k}</span><div class="bar-track" style="flex:1;height:10px"><div style="width:${v ? Math.max(4, Math.round(100*v/maxB)) : 0}%;background:var(--green)"></div></div><span style="width:50px;text-align:right;color:var(--soft)">${v}w</span></div>`).join("")}
+    </div>`;
+}
+
+// AI SUMMARY (BYOK)
+let sumProvider = localStorage.getItem("bol.a.prov") || "gemini";
+if (!LLM_PROVIDERS[sumProvider]) sumProvider = "gemini";
+let sumDate = todayStr(), sumStyle = "daily";
+const liveCache = {};
+function renderSummary() {
+  $("sum-providers").innerHTML = Object.entries(LLM_PROVIDERS).map(([k, v]) => `<button class="pill ${k === sumProvider ? "active" : ""}" data-p="${k}">${esc(v.label)}</button>`).join("");
+  $("sum-key").value = localStorage.getItem(`bol.a.key.${sumProvider}`) || "";
+  const models = liveCache[sumProvider] || LLM_PROVIDERS[sumProvider].models;
+  const savedM = localStorage.getItem(`bol.a.model.${sumProvider}`) || LLM_PROVIDERS[sumProvider].defaultModel;
+  $("sum-model-sel").innerHTML = models.map(m => `<option value="${esc(m)}" ${m === savedM ? "selected" : ""}>${esc(m)}</option>`).join("");
+  $("sum-model-custom").value = models.includes(savedM) ? "" : savedM;
+  const all = getHist();
+  const dates = [...new Set([todayStr(), ...all.map(x => x.date)])].sort().reverse().slice(0, 5);
+  dates.push("ALL");
+  $("sum-dates").innerHTML = dates.map(d => `<button class="pill ${d === sumDate ? "active" : ""}" data-d="${d}">${esc(dateLabel(d))}</button>`).join("");
+  $("sum-styles").innerHTML = Object.entries(SUMMARY_STYLES).map(([k, v]) => `<button class="pill ${k === sumStyle ? "green" : ""}" data-s="${k}">${esc(v.label)}</button>`).join("");
+  const savedS = localStorage.getItem(`bol.a.sum.${sumDate}.${sumStyle}`);
+  if (savedS) $("sum-out").textContent = savedS;
+}
+$("sum-providers").onclick = e => { const b = e.target.closest("button[data-p]"); if (b) { sumProvider = b.dataset.p; localStorage.setItem("bol.a.prov", sumProvider); renderSummary(); } };
+$("sum-dates").onclick = e => { const b = e.target.closest("button[data-d]"); if (b) { sumDate = b.dataset.d; renderSummary(); } };
+$("sum-styles").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { sumStyle = b.dataset.s; renderSummary(); } };
+$("sum-show-key").onclick = () => { const i = $("sum-key"); const s = i.type === "password"; i.type = s ? "text" : "password"; $("sum-show-key").textContent = s ? "Hide" : "Show"; };
+$("sum-key").oninput = () => localStorage.setItem(`bol.a.key.${sumProvider}`, $("sum-key").value.trim());
+$("sum-model-sel").onchange = () => localStorage.setItem(`bol.a.model.${sumProvider}`, $("sum-model-sel").value);
+$("sum-fetch").onclick = async () => {
+  const key = $("sum-key").value.trim();
+  if (!key && sumProvider !== "openrouter") { toast("Paste your API key first"); return; }
+  $("sum-fetch").disabled = true; $("sum-fetch").textContent = "…";
+  try {
+    let list = [];
+    if (sumProvider === "gemini") {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`);
+      const d = await r.json();
+      list = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => m.name.replace("models/", "")).sort().reverse();
+    } else if (sumProvider === "anthropic") {
+      const r = await fetch("https://api.anthropic.com/v1/models", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } });
+      const d = await r.json();
+      list = (d.data || []).map(m => m.id);
+    } else {
+      const r = await fetch(LLM_PROVIDERS[sumProvider].modelsUrl, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+      const d = await r.json();
+      const skip = ["whisper","tts","dall-e","embedding","moderation","babbage","davinci","audio","realtime","sora","image"];
+      list = (d.data || []).map(m => m.id).filter(id => !skip.some(s => id.toLowerCase().includes(s))).sort().reverse();
+    }
+    if (list.length) { liveCache[sumProvider] = list; renderSummary(); toast(`Loaded ${list.length} live models`); }
+  } catch (err) { toast("Fetch failed: " + err.message); }
+  finally { $("sum-fetch").disabled = false; $("sum-fetch").textContent = "↻ Live"; }
+};
+$("btn-summarize").onclick = async () => {
+  const key = $("sum-key").value.trim();
+  const model = ($("sum-model-custom").value.trim() || $("sum-model-sel").value).trim();
+  localStorage.setItem(`bol.a.key.${sumProvider}`, key); localStorage.setItem(`bol.a.model.${sumProvider}`, model);
+  if (!key) { $("sum-status").textContent = "Please paste your API key first."; return; }
+  const all = getHist();
+  const items = (sumDate === "ALL" ? all : all.filter(x => x.date === sumDate)).slice().reverse();
+  if (!items.length) { $("sum-status").textContent = "No recordings found for this day."; return; }
+  $("btn-summarize").disabled = true; $("sum-status").textContent = `Sending ${items.length} recordings to ${model}…`;
+  const blob = items.map(e => `[${e.date} ${e.time || ""}] (${e.lang || "EN"}): ${e.text}`).join("\n");
+  const sys = SUMMARY_STYLES[sumStyle].prompt, usr = `Here are my chronological voice recordings for ${dateLabel(sumDate)}:\n\n${blob}`;
+  try {
+    let out = "";
+    if (sumProvider === "gemini") {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ system_instruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: usr }] }] }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+      out = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+    } else if (sumProvider === "anthropic") {
+      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model, max_tokens: 2048, system: sys, messages: [{ role: "user", content: usr }] }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+      out = (d.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
+    } else {
+      const r = await fetch(LLM_PROVIDERS[sumProvider].url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: "system", content: sys }, { role: "user", content: usr }] }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error?.message || JSON.stringify(d));
+      out = (d.choices?.[0]?.message?.content || "").trim();
+    }
+    $("sum-out").textContent = out || "(Empty response)";
+    localStorage.setItem(`bol.a.sum.${sumDate}.${sumStyle}`, out);
+    $("sum-status").textContent = "Summary ready ✓";
+  } catch (err) { $("sum-out").textContent = "Error: " + err.message; $("sum-status").textContent = "Request failed"; }
+  finally { $("btn-summarize").disabled = false; }
+};
+$("sum-copy").onclick = () => { window.BolApp.copyText($("sum-out").textContent); toast("Summary copied ✓"); };
+$("sum-share").onclick = () => window.BolApp.shareText($("sum-out").textContent);
+
+window.refreshNativeState();
+</script>
+</body>
+</html>

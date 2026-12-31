@@ -1,0 +1,166 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>BOL Engine</title></head><body>
+<script>
+const BASE = "https://appassets.androidplatform.net/assets/";
+let x = null, vad = null, para = null, lid = 0, lidLangs = [];
+const models = {}; // filename -> handle (lazy-loaded to keep phone RAM low)
+let lastLang = "en";
+const dec = new TextDecoder(), enc = new TextEncoder();
+const mem = () => new Uint8Array(x.memory.buffer);
+
+function readCStr(p) {
+  if (!p) return "";
+  const m = mem(); let e = p; while (m[e]) e++;
+  return dec.decode(m.subarray(p, e));
+}
+function putBytes(u8) { const p = x.tinyasr_alloc(u8.length); mem().set(u8, p); return [p, u8.length]; }
+function putCStr(s) { return putBytes(enc.encode(s + "\0")); }
+function freeBuf([p, n]) { x.tinyasr_dealloc(p, n); }
+function withPcm(f32, fn) {
+  const p = x.tinyasr_alloc(f32.length * 4);
+  new Float32Array(x.memory.buffer, p, f32.length).set(f32);
+  try { return fn(p); } finally { x.tinyasr_dealloc(p, f32.length * 4); }
+}
+
+async function fetchGz(rel) {
+  const r = await fetch(BASE + rel);
+  if (!r.ok) throw new Error(rel + ": HTTP " + r.status);
+  // Kotlin shouldInterceptRequest already gunzips .gz files natively via GZIPInputStream
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+async function ensureModel(filename) {
+  if (models[filename]) return models[filename];
+  const u8 = await fetchGz("models/" + filename);
+  const a = putBytes(u8), v = putBytes(vad), err = x.tinyasr_alloc(256);
+  const m = x.tinyasr_load(a[0], a[1], v[0], v[1], err, 256);
+  freeBuf(a); freeBuf(v);
+  const e = readCStr(err); x.tinyasr_dealloc(err, 256);
+  if (!m) throw new Error(e || ("load failed: " + filename));
+  if (para) {
+    const pb = putBytes(para), pe = x.tinyasr_alloc(256);
+    x.tinyasr_set_para(m, pb[0], pb[1], pe, 256);
+    freeBuf(pb); x.tinyasr_dealloc(pe, 256);
+  }
+  models[filename] = m;
+  return m;
+}
+
+function speechOnly(a) {
+  const hop = 480, nf = Math.floor(a.length / hop);
+  if (!nf) return a.subarray(0, 0);
+  const db = new Float32Array(nf);
+  for (let f = 0; f < nf; f++) {
+    let e = 0; for (let i = f * hop; i < (f + 1) * hop; i++) e += a[i] * a[i];
+    db[f] = 10 * Math.log10(e / hop + 1e-12);
+  }
+  const floor = [...db].sort((u, v) => u - v)[Math.floor(nf * 0.1)];
+  const thr = Math.max(floor + 12, -55), pad = Math.round(0.2 / 0.03);
+  const keep = new Uint8Array(nf);
+  for (let f = 0; f < nf; f++) if (db[f] > thr) for (let g = Math.max(0, f - pad); g <= Math.min(nf - 1, f + pad); g++) keep[g] = 1;
+  const out = new Float32Array(keep.reduce((s, k) => s + k, 0) * hop);
+  let o = 0; for (let f = 0; f < nf; f++) if (keep[f]) { out.set(a.subarray(f * hop, (f + 1) * hop), o); o += hop; }
+  return out;
+}
+
+function detectEnHi(f32) {
+  if (!lid || !lidLangs.length) return lastLang;
+  const sp = speechOnly(f32);
+  if (sp.length < 4800) return lastLang;
+  const clip = sp.length > 30 * 16000 ? sp.subarray(0, 30 * 16000) : sp;
+  const n = lidLangs.length;
+  const a = x.tinylid_alloc(clip.length * 4), o = x.tinylid_alloc(n * 4);
+  new Float32Array(x.memory.buffer, a, clip.length).set(clip);
+  const rc = x.tinylid_predict(lid, a, clip.length, 16000, 0, o);
+  const probs = new Float32Array(x.memory.buffer, o, n).slice();
+  x.tinylid_dealloc(a, clip.length * 4); x.tinylid_dealloc(o, n * 4);
+  if (rc !== 0) return lastLang;
+  const enI = lidLangs.indexOf("en"), hiI = lidLangs.indexOf("hi"), urI = lidLangs.indexOf("ur");
+  const enP = enI >= 0 ? probs[enI] : 0;
+  const hiP = (hiI >= 0 ? probs[hiI] : 0) + (urI >= 0 ? probs[urI] * 0.7 : 0);
+  if (Math.max(enP, hiP) < 0.25) return lastLang;
+  lastLang = hiP > enP ? "hi" : "en";
+  return lastLang;
+}
+
+function wordsToText(ws) {
+  let out = "";
+  for (const w of ws) {
+    if (w.text === "\n" || w.text === "\n\n") { out += w.text; continue; }
+    if (out && !out.endsWith("\n") && !w.join) out += " ";
+    out += w.text;
+  }
+  const fillers = (out.match(/\b(um+|uh+|erm+|hmm+)\b/gi) || []).length;
+  const text = out.replace(/\b(um+|uh+|erm+|hmm+)\b[,.]?\s*/gi, "").replace(/\s+([.,!?;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return { text, fillers };
+}
+
+window.transcribePcm = async function(b64, mode) {
+  try {
+    const t0 = performance.now();
+    const bin = atob(b64);
+    const n = Math.floor(bin.length / 2);
+    const audioSec = n / 16000.0;
+    const f32 = new Float32Array(n);
+    const inv = 1.0 / 32768.0;
+    for (let i = 0; i < n; i++) {
+      let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+      if (v >= 32768) v -= 65536;
+      f32[i] = v * inv;
+    }
+    const lang = mode === "auto" ? detectEnHi(f32) : mode;
+    const m = await ensureModel(lang.startsWith("hi") ? "hi-mr-ur.tzf" : "en-ru-uk.tzf");
+    const l = putCStr(lang), err = x.tinyasr_alloc(512);
+    mem()[err] = 0;
+    const f = x.tinyasr_file_new(m, l[0], 1, err, 512);
+    const eMsg = readCStr(err); freeBuf(l); x.tinyasr_dealloc(err, 512);
+    if (!f) throw new Error(eMsg || "file_new failed");
+    const words = [];
+    const drain = () => { for (let r; (r = x.tinyasr_file_next(f));) words.push(...JSON.parse(readCStr(r))); };
+    for (let off = 0; off < f32.length; off += 80000) {
+      const ch = f32.subarray(off, Math.min(off + 80000, f32.length));
+      withPcm(ch, p => x.tinyasr_file_push(f, p, ch.length));
+      drain();
+    }
+    x.tinyasr_file_finish(f); drain(); x.tinyasr_file_free(f);
+    const { text, fillers } = wordsToText(words);
+    const ms = Math.round(performance.now() - t0);
+    window.BolBridge.onResult(text, lang.toUpperCase(), ms, audioSec, fillers);
+  } catch (err) {
+    window.BolBridge.onError(String(err));
+  }
+};
+
+(async () => {
+  try {
+    const t0 = performance.now();
+    const imports = { env: { now: () => performance.now() / 1000 } };
+    let inst = null;
+    try {
+      const r = await fetch(BASE + "web/tinyasr-relaxed.wasm");
+      if (r.ok) inst = (await WebAssembly.instantiate(await r.arrayBuffer(), imports)).instance;
+    } catch (_) {}
+    if (!inst) {
+      const r = await fetch(BASE + "web/tinyasr.wasm");
+      if (!r.ok) throw new Error("tinyasr.wasm HTTP " + r.status);
+      inst = (await WebAssembly.instantiate(await r.arrayBuffer(), imports)).instance;
+    }
+    x = inst.exports;
+    vad = await fetchGz("models/silero_vad.onnx");
+    para = await fetchGz("models/tinypar.tpar").catch(() => null);
+    const lidBuf = await fetchGz("models/tinylid.bin");
+    const lp = x.tinylid_alloc(lidBuf.length); mem().set(lidBuf, lp);
+    lid = x.tinylid_load(lp, lidBuf.length); x.tinylid_dealloc(lp, lidBuf.length);
+    if (lid) {
+      const n = x.tinylid_num_languages(lid);
+      for (let i = 0; i < n; i++) lidLangs.push(readCStr(x.tinylid_language(lid, i)));
+    }
+    // Preload English model only; Hindi lazy-loads on first Hindi dictation (saves ~120 MB RAM!)
+    await ensureModel("en-ru-uk.tzf");
+    window.BolBridge.onReady(Math.round(performance.now() - t0));
+  } catch (err) {
+    window.BolBridge.onError("Init: " + String(err));
+  }
+})();
+</script>
+</body></html>
