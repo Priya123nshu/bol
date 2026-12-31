@@ -41,6 +41,7 @@ DEFAULT_CONFIG = {
     "save_history": True,
     "track_apps": True,
     "save_audio": False,
+    "show_floating_mic": True,
     "dictionary": [
         {"from": "anti gravity", "to": "Antigravity"},
         {"from": "whisper flow", "to": "Wispr Flow"},
@@ -329,7 +330,9 @@ MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
 MOD_NOREPEAT = 0x4000
 HOTKEY_LANG_ID = 2
+HOTKEY_PILL_ID = 3
 VK_L = 0x4C
+VK_B = 0x42
 
 VK_SHIFT = 0x10
 VK_CONTROL = 0x11
@@ -663,48 +666,102 @@ def paste_at_cursor(text: str):
 
 
 class FloatingHUD:
-    """Non-focus-stealing bottom-center status pill + Wispr Flow-style fallback transcript popup."""
-    def __init__(self):
+    """Non-focus-stealing floating BOL mic/stop pill + Wispr Flow-style fallback transcript popup."""
+    def __init__(self, on_toggle_record=None, on_hide_dock=None):
         self._q: queue.Queue = queue.Queue()
+        self.on_toggle_record = on_toggle_record
+        self.on_hide_dock = on_hide_dock
+        self.dock_visible = True
         self.ok = False
 
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
 
-    def show(self, text: str, color: str = "#ff4d3d", auto_hide_ms: int = 0):
-        self._q.put(("show", text, color, auto_hide_ms))
+    def show(self, text: str, color: str = "#ff4d3d", auto_hide_ms: int = 0, recording: bool = False):
+        self._q.put(("show", text, color, auto_hide_ms, recording))
+
+    def set_dock_visible(self, visible: bool):
+        self.dock_visible = bool(visible)
+        self._q.put(("dock_vis", "", "", 0, self.dock_visible))
 
     def show_popup(self, text: str, lang: str = ""):
-        self._q.put(("popup", text, lang, 0))
+        self._q.put(("popup", text, lang, 0, False))
 
     def hide_popup(self):
-        self._q.put(("hide_popup", "", "", 0))
+        self._q.put(("hide_popup", "", "", 0, False))
 
     def hide(self):
-        self._q.put(("hide", "", "", 0))
+        self._q.put(("hide", "", "", 0, False))
 
     def _run(self):
         try:
             root = tk.Tk()
             root.overrideredirect(True)
             root.attributes("-topmost", True)
-            root.attributes("-alpha", 0.95)
+            root.attributes("-alpha", 0.96)
             root.configure(bg="#111318")
 
-            frame = tk.Frame(root, bg="#111318", highlightbackground="#323848", highlightthickness=1, padx=18, pady=9)
+            frame = tk.Frame(root, bg="#111318", highlightbackground="#323848", highlightthickness=1, padx=10, pady=7)
             frame.pack()
 
-            dot = tk.Label(frame, text="●", fg="#ff4d3d", bg="#111318", font=("Segoe UI", 11, "bold"))
-            dot.pack(side="left", padx=(0, 8))
+            # Drag handle
+            drag_lbl = tk.Label(frame, text="⋮⋮", fg="#5d6577", bg="#111318", cursor="fleur", font=("Segoe UI", 9, "bold"))
+            drag_lbl.pack(side="left", padx=(0, 6))
 
-            lbl = tk.Label(frame, text="Listening…", fg="#f3f1ea", bg="#111318", font=("Segoe UI Semibold", 10))
-            lbl.pack(side="left")
+            # Clickable Mic / Stop button (never steals focus from WhatsApp or other apps!)
+            action_btn = tk.Label(
+                frame, text="🎙 BOL", fg="#ffffff", bg="#2563eb",
+                padx=11, pady=3, cursor="hand2", font=("Segoe UI Semibold", 9),
+            )
+            action_btn.pack(side="left", padx=(0, 8))
+
+            dot = tk.Label(frame, text="●", fg="#22c55e", bg="#111318", font=("Segoe UI", 10, "bold"))
+            dot.pack(side="left", padx=(0, 5))
+
+            lbl = tk.Label(frame, text="Ready", fg="#f3f1ea", bg="#111318", font=("Segoe UI Semibold", 9))
+            lbl.pack(side="left", padx=(0, 8))
+
+            close_lbl = tk.Label(
+                frame, text="✕", fg="#8c92a2", bg="#111318",
+                padx=5, pady=1, cursor="hand2", font=("Segoe UI", 9, "bold"),
+            )
+            close_lbl.pack(side="left")
+
+            # Dragging support
+            drag_pos = {"x": 0, "y": 0, "custom": False}
+
+            def start_drag(ev):
+                drag_pos["x"] = ev.x_root - root.winfo_x()
+                drag_pos["y"] = ev.y_root - root.winfo_y()
+
+            def do_drag(ev):
+                drag_pos["custom"] = True
+                nx = ev.x_root - drag_pos["x"]
+                ny = ev.y_root - drag_pos["y"]
+                root.geometry(f"+{nx}+{ny}")
+
+            drag_lbl.bind("<ButtonPress-1>", start_drag)
+            drag_lbl.bind("<B1-Motion>", do_drag)
+            lbl.bind("<ButtonPress-1>", start_drag)
+            lbl.bind("<B1-Motion>", do_drag)
+
+            def on_action_click(_ev):
+                if self.on_toggle_record:
+                    threading.Thread(target=self.on_toggle_record, daemon=True).start()
+
+            def on_close_click(_ev):
+                self.dock_visible = False
+                root.withdraw()
+                if self.on_hide_dock:
+                    threading.Thread(target=self.on_hide_dock, daemon=True).start()
+
+            action_btn.bind("<Button-1>", on_action_click)
+            close_lbl.bind("<Button-1>", on_close_click)
 
             root.update_idletasks()
             hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
             style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
             user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
-            root.withdraw()
 
             # --- Fallback Transcript Popup Card (shown when no text box is focused) ---
             pop = tk.Toplevel(root)
@@ -765,11 +822,27 @@ class FloatingHUD:
 
             def place_pill():
                 root.update_idletasks()
-                w = root.winfo_reqwidth()
-                h = root.winfo_reqheight()
-                sw = root.winfo_screenwidth()
-                sh = root.winfo_screenheight()
-                root.geometry(f"{w}x{h}+{(sw - w) // 2}+{sh - h - 72}")
+                if not drag_pos["custom"]:
+                    w = root.winfo_reqwidth()
+                    h = root.winfo_reqheight()
+                    sw = root.winfo_screenwidth()
+                    sh = root.winfo_screenheight()
+                    root.geometry(f"{w}x{h}+{(sw - w) // 2}+{sh - h - 72}")
+
+            def set_idle_appearance():
+                action_btn.config(text="🎙 BOL", bg="#2563eb", fg="#ffffff")
+                frame.config(highlightbackground="#323848")
+                dot.config(fg="#22c55e")
+                lbl.config(text="Ready")
+                if self.dock_visible:
+                    place_pill()
+                    root.deiconify()
+                    user32.SetWindowPos(
+                        hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )
+                else:
+                    root.withdraw()
 
             def place_popup():
                 pop.update_idletasks()
@@ -777,20 +850,35 @@ class FloatingHUD:
                 h = pop.winfo_reqheight()
                 sw = pop.winfo_screenwidth()
                 sh = pop.winfo_screenheight()
-                pop.geometry(f"{w}x{h}+{(sw - w) // 2}+{sh - h - 84}")
+                pop.geometry(f"{w}x{h}+{(sw - w) // 2}+{sh - h - 120}")
+
+            # Initial visibility from config
+            if self.dock_visible:
+                set_idle_appearance()
+            else:
+                root.withdraw()
 
             def poll():
                 try:
                     while True:
-                        cmd, text, color, auto_ms = self._q.get_nowait()
+                        cmd, text, color, auto_ms, flag = self._q.get_nowait()
                         if hide_after_id[0] is not None:
                             root.after_cancel(hide_after_id[0])
                             hide_after_id[0] = None
                         if cmd == "hide":
-                            root.withdraw()
+                            set_idle_appearance()
+                        elif cmd == "dock_vis":
+                            self.dock_visible = bool(flag)
+                            set_idle_appearance()
                         elif cmd == "hide_popup":
                             pop.withdraw()
                         elif cmd == "show":
+                            if flag:
+                                action_btn.config(text="■ Stop", bg="#ff4d3d", fg="#ffffff")
+                                frame.config(highlightbackground="#ff4d3d")
+                            else:
+                                action_btn.config(text="🎙 BOL", bg="#2563eb", fg="#ffffff")
+                                frame.config(highlightbackground="#323848")
                             dot.config(fg=color)
                             lbl.config(text=text)
                             place_pill()
@@ -800,9 +888,9 @@ class FloatingHUD:
                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                             )
                             if auto_ms > 0:
-                                hide_after_id[0] = root.after(auto_ms, root.withdraw)
+                                hide_after_id[0] = root.after(auto_ms, set_idle_appearance)
                         elif cmd == "popup":
-                            root.withdraw()
+                            set_idle_appearance()
                             current_pop_text[0] = text
                             lang_tag = f" · {color}" if color else ""
                             pop_title.config(text=f"BOL{lang_tag} · Copied to clipboard")
@@ -918,7 +1006,9 @@ class TinyFlowDaemon:
     def __init__(self):
         self.mode_idx = 0
         self.clean = True
-        self.hud = FloatingHUD()
+        cfg = load_config()
+        self.hud = FloatingHUD(on_toggle_record=self.toggle_click_record, on_hide_dock=self._on_dock_hidden)
+        self.hud.dock_visible = bool(cfg.get("show_floating_mic", True))
         self.asr = AsrEngine()
         self.mic = WinMMRecorder()
 
@@ -929,6 +1019,61 @@ class TinyFlowDaemon:
         self._caps_timer: threading.Timer | None = None
         self._hook_proc = None
         self._hook_handle = None
+        self._last_cfg_mtime = 0.0
+
+    def _on_dock_hidden(self):
+        try:
+            cfg = load_config()
+            cfg["show_floating_mic"] = False
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+
+    def toggle_floating_pill(self):
+        cfg = load_config()
+        new_vis = not bool(cfg.get("show_floating_mic", True))
+        cfg["show_floating_mic"] = new_vis
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+        self.hud.set_dock_visible(new_vis)
+
+    def toggle_click_record(self):
+        """Start or stop recording from clicking the floating BOL Mic / Stop button."""
+        with self._caps_lock:
+            if self._caps_state == "IDLE":
+                self._sync_mode_from_config()
+                self._caps_state = "HANDS_FREE"
+                self.hud.hide_popup()
+                self.hud.show(f"Recording ({self.mode_label})…", "#ff4d3d", recording=True)
+                threading.Thread(target=self.mic.start, daemon=True).start()
+            else:
+                if self._caps_timer:
+                    self._caps_timer.cancel()
+                    self._caps_timer = None
+                self._caps_state = "IDLE"
+                self.hud.show("Transcribing…", "#f59e0b", recording=False)
+                threading.Thread(target=self._finish_capture, args=(False,), daemon=True).start()
+
+    def _watch_config_loop(self):
+        while True:
+            try:
+                if CONFIG_FILE.exists():
+                    mt = CONFIG_FILE.stat().st_mtime
+                    if mt != self._last_cfg_mtime:
+                        self._last_cfg_mtime = mt
+                        cfg = load_config()
+                        vis = bool(cfg.get("show_floating_mic", True))
+                        if vis != self.hud.dock_visible:
+                            self.hud.set_dock_visible(vis)
+            except Exception:
+                pass
+            time.sleep(1.0)
 
     @property
     def mode(self) -> str:
@@ -1029,17 +1174,17 @@ class TinyFlowDaemon:
                     self._caps_state = "HOLDING"
                     self._caps_down_at = now
                     self.hud.hide_popup()
-                    self.hud.show(f"Listening ({self.mode_label})…", "#ff4d3d")
+                    self.hud.show(f"Listening ({self.mode_label})…", "#ff4d3d", recording=True)
                     threading.Thread(target=self.mic.start, daemon=True).start()
                 elif self._caps_state == "WAIT_SECOND_TAP":
                     if self._caps_timer:
                         self._caps_timer.cancel()
                         self._caps_timer = None
                     self._caps_state = "HANDS_FREE_ENTERING"
-                    self.hud.show("Hands-Free · Tap Caps Lock to stop", "#ff4d3d")
+                    self.hud.show("Hands-Free · Tap Stop or Caps Lock", "#ff4d3d", recording=True)
                 elif self._caps_state == "HANDS_FREE":
                     self._caps_state = "HANDS_FREE_STOPPING"
-                    self.hud.show("Transcribing…", "#f59e0b")
+                    self.hud.show("Transcribing…", "#f59e0b", recording=False)
                     threading.Thread(target=self._finish_capture, args=(False,), daemon=True).start()
             else:
                 if not self._caps_down:
@@ -1073,9 +1218,11 @@ class TinyFlowDaemon:
                 self.hud.show("BOL ready · Hold Caps Lock anywhere", "#22c55e", auto_hide_ms=2500)
 
         threading.Thread(target=on_ready, daemon=True).start()
+        threading.Thread(target=self._watch_config_loop, daemon=True).start()
 
-        # Register Ctrl+Shift+L to cycle language (Auto -> EN -> HI -> Hindi Pure)
+        # Register Ctrl+Shift+L (cycle language) and Ctrl+Shift+B (show/hide floating BOL pill)
         user32.RegisterHotKey(None, HOTKEY_LANG_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_L)
+        user32.RegisterHotKey(None, HOTKEY_PILL_ID, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_B)
 
         def proc(nCode, wParam, lParam):
             try:
@@ -1104,10 +1251,13 @@ class TinyFlowDaemon:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
                 if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_LANG_ID:
                     self.cycle_language()
+                elif msg.message == WM_HOTKEY and msg.wParam == HOTKEY_PILL_ID:
+                    self.toggle_floating_pill()
         finally:
             if self._hook_handle:
                 user32.UnhookWindowsHookEx(self._hook_handle)
             user32.UnregisterHotKey(None, HOTKEY_LANG_ID)
+            user32.UnregisterHotKey(None, HOTKEY_PILL_ID)
 
 
 if __name__ == "__main__":

@@ -56,6 +56,7 @@ DEFAULT_CONFIG = {
     "save_history": True,
     "track_apps": True,
     "save_audio": False,
+    "show_floating_mic": True,
     "llm_provider": "gemini",
     "llm_api_key": "",
     "llm_model": "gemini-3.8-flash",
@@ -1453,6 +1454,7 @@ class TinyFlowApp:
         tog_card.pack(fill="x", padx=24, pady=(0, 12))
         tk.Label(tog_card, text="BEHAVIOR", fg=MUTED, bg=SURFACE, font=("Segoe UI Semibold", 8)).pack(anchor="w", pady=(0, 8))
 
+        self._toggle_row(tog_card, "Show Floating Mic Button on Screen", "Keep a draggable 🎙 BOL / ■ Stop pill floating above all apps (or press Ctrl+Shift+B).", "show_floating_mic")
         self._toggle_row(tog_card, "Auto-Paste into Active Text Box", "Pastes directly at your cursor; shows popup if no text box is selected.", "auto_paste")
         self._toggle_row(tog_card, "Clean Filler Words (um, uh, hmm)", "Removes stray filler sounds for cleaner writing.", "clean")
 
@@ -1491,6 +1493,7 @@ class TinyFlowApp:
         shortcuts = (
             "• Hold Caps Lock       — Push-to-Talk (release to paste)\n"
             "• Double-Tap Caps Lock — Hands-Free mode (single tap to stop)\n"
+            "• Ctrl + Shift + B     — Show / Hide floating BOL mic button\n"
             "• Ctrl + Shift + L     — Cycle language anywhere\n"
             "• Shift + Caps Lock    — Normal Windows Caps Lock"
         )
