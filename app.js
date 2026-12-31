@@ -576,19 +576,19 @@ function renderInsightsTab() {
         <div style="width:${enPct}%;background:var(--accent)"></div>
         <div style="width:${hiPct}%;background:var(--amber)"></div>
       </div>
-      <div class="row" style="justify-content:space-between;font-size:12.5px">
-        <span style="color:#93c5fd">● English ${enPct}% (${enW}w)</span>
-        <span style="color:#fcd34d">● Hindi ${hiPct}% (${hiW}w)</span>
+      <div class="row" style="justify-content:space-between;font-size:14px;font-weight:700">
+        <span style="color:var(--accent)">● English ${enPct}% (${enW}w)</span>
+        <span style="color:var(--amber)">● Hindi ${hiPct}% (${hiW}w)</span>
       </div>
     </div>
 
     <div class="card">
       <div class="card-label">Time of Day</div>
       ${Object.entries(buckets).map(([k, v]) => `
-        <div class="row" style="margin:6px 0;font-size:12.5px">
-          <span style="width:74px;color:var(--muted)">${k}</span>
-          <div class="bar-track" style="flex:1;height:8px"><div style="width:${v ? Math.max(4, Math.round(100 * v / maxB)) : 0}%;background:var(--green)"></div></div>
-          <span style="width:46px;text-align:right;color:var(--soft)">${v}w</span>
+        <div class="row" style="margin:8px 0;font-size:14px;font-weight:600">
+          <span style="width:86px;color:var(--muted)">${k}</span>
+          <div class="bar-track" style="flex:1;height:10px"><div style="width:${v ? Math.max(4, Math.round(100 * v / maxB)) : 0}%;background:var(--green)"></div></div>
+          <span style="width:52px;text-align:right;color:var(--soft)">${v}w</span>
         </div>`).join("")}
     </div>
   `;
