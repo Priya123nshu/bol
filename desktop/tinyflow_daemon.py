@@ -131,11 +131,13 @@ kernel32.GlobalFree.restype = ctypes.c_void_p
 UIA_EditControlTypeId = 50004
 UIA_ComboBoxControlTypeId = 50003
 UIA_DocumentControlTypeId = 50030
+UIA_PaneControlTypeId = 50033
 UIA_IsValuePatternAvailablePropertyId = 30043
 UIA_ValueIsReadOnlyPropertyId = 30046
 UIA_IsTextPattern2AvailablePropertyId = 30119
 UIA_IsTextEditPatternAvailablePropertyId = 30129
 DESKTOP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "NotifyIconOverflowWindow", "Shell_SecondaryTrayWnd"}
+EXPLORER_CLASSES = {"CabinetWClass", "ExploreWClass"}
 
 
 class GUID(ctypes.Structure):
@@ -306,14 +308,17 @@ def is_text_input_focused() -> bool:
                 var = VARIANT_BOOL_STRUCT()
                 return get_prop(elem, prop_id, ctypes.byref(var)) == 0 and var.vt == 11 and (var.val & 0xFFFF) != 0
 
+            cls_name = _get_class_name(hwnd)
             editable = False
             if ct.value in (UIA_EditControlTypeId, UIA_ComboBoxControlTypeId):
                 editable = not _bool_prop(UIA_ValueIsReadOnlyPropertyId)
             elif _bool_prop(UIA_IsTextEditPatternAvailablePropertyId) or _bool_prop(UIA_IsTextPattern2AvailablePropertyId):
-                # Catches WinUI 3 RichEditBox (WhatsApp Desktop), WebView2/Electron rich editors, Word, etc.
                 editable = not _bool_prop(UIA_ValueIsReadOnlyPropertyId)
             elif ct.value == UIA_DocumentControlTypeId and _bool_prop(UIA_IsValuePatternAvailablePropertyId):
                 editable = not _bool_prop(UIA_ValueIsReadOnlyPropertyId)
+            elif ct.value == UIA_PaneControlTypeId and cls_name not in EXPLORER_CLASSES and _get_window_title(hwnd):
+                # WebView2 / UWP / Electron chat apps (e.g. WhatsApp Desktop) expose their input surface as Pane (50033)
+                editable = True
 
             release_elem(elem)
             release_uia(uia)
