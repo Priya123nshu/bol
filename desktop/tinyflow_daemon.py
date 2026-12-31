@@ -132,6 +132,8 @@ UIA_EditControlTypeId = 50004
 UIA_ComboBoxControlTypeId = 50003
 UIA_DocumentControlTypeId = 50030
 UIA_IsValuePatternAvailablePropertyId = 30043
+UIA_ValueIsReadOnlyPropertyId = 30046
+UIA_IsTextPattern2AvailablePropertyId = 30119
 UIA_IsTextEditPatternAvailablePropertyId = 30129
 DESKTOP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "NotifyIconOverflowWindow", "Shell_SecondaryTrayWnd"}
 
@@ -300,18 +302,23 @@ def is_text_input_focused() -> bool:
             ct = ctypes.c_int(0)
             get_ctrl_type(elem, ctypes.byref(ct))
 
+            def _bool_prop(prop_id: int) -> bool:
+                var = VARIANT_BOOL_STRUCT()
+                return get_prop(elem, prop_id, ctypes.byref(var)) == 0 and var.vt == 11 and (var.val & 0xFFFF) != 0
+
             editable = False
             if ct.value in (UIA_EditControlTypeId, UIA_ComboBoxControlTypeId):
-                editable = True
-            elif ct.value == UIA_DocumentControlTypeId:
-                for prop_id in (UIA_IsTextEditPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId):
-                    var = VARIANT_BOOL_STRUCT()
-                    if get_prop(elem, prop_id, ctypes.byref(var)) == 0 and var.vt == 11 and (var.val & 0xFFFF) != 0:
-                        editable = True
-                        break
+                editable = not _bool_prop(UIA_ValueIsReadOnlyPropertyId)
+            elif _bool_prop(UIA_IsTextEditPatternAvailablePropertyId) or _bool_prop(UIA_IsTextPattern2AvailablePropertyId):
+                # Catches WinUI 3 RichEditBox (WhatsApp Desktop), WebView2/Electron rich editors, Word, etc.
+                editable = not _bool_prop(UIA_ValueIsReadOnlyPropertyId)
+            elif ct.value == UIA_DocumentControlTypeId and _bool_prop(UIA_IsValuePatternAvailablePropertyId):
+                editable = not _bool_prop(UIA_ValueIsReadOnlyPropertyId)
 
             release_elem(elem)
             release_uia(uia)
+            if not editable:
+                print(f"[BOL] No editable box detected (ct={ct.value}, title={_get_window_title(hwnd)!r})", flush=True)
             return editable
         except Exception:
             return False
